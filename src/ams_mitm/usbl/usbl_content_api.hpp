@@ -16,6 +16,7 @@
 #pragma once
 #include <stratosphere.hpp>
 #include "usbl_content_source.hpp"
+#include <usbl/protocol.hpp>
 
 namespace ams::mitm::usbl {
 
@@ -50,5 +51,9 @@ namespace ams::mitm::usbl {
     /* For the Manager: the program's icon without the badge (implemented with fs_mitm's NCA mounting). */
     Result ReadServedProgramIcon(size_t *out_size, void *dst, size_t dst_size, ncm::ProgramId program_id);
     Result ReadServedProgramDisplayVersion(char *out, size_t out_size, ncm::ProgramId program_id);
+
+    /* For the Manager: the pictures the Desktop Manager put in usbloadernx/arts/ on the game's drive. */
+    u8 GetDriveArtKinds(ncm::ProgramId application_id);
+    Result ReadDriveArt(size_t *out_size, void *dst, size_t dst_size, ncm::ProgramId application_id, ::usbl::protocol::ArtKind kind);
 
 }

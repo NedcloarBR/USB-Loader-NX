@@ -30,8 +30,10 @@ namespace usbl::protocol {
     constexpr std::uint16_t VersionMajor = 1;
     /* 1.1: ConfigKey::HomebrewAccess, DriveStatus::volume_serial, DriveState::Reading, GetLanguage and SetLanguage.
      * 1.2: ListLeftOutFiles.
-     * 1.3: GameStatus::file_name is the path under usbloadernx/games/. */
-    constexpr std::uint16_t VersionMinor = 3;
+     * 1.3: GameStatus::file_name is the path under usbloadernx/games/.
+     * 1.4: GetGameArtKinds and GetGameArt (the art the Desktop Manager writes to the drive); GameStatus::problem and
+     *      GameStatus::source_unknown; LeftOutReason::InstalledOnSdCard and InstalledOnConsole. */
+    constexpr std::uint16_t VersionMinor = 4;
 
     enum class CommandId : std::uint32_t {
         /* 1-5, 7 and 8 are retired: 4, 5 and 8 served the ncm hook, replaced in 1.4 by an ncm mitm inside the module. */
@@ -59,6 +61,9 @@ namespace usbl::protocol {
         SetLanguage          = 22,
         /* 1.2: the dumps and folders the drives' indexing left out, and why. */
         ListLeftOutFiles     = 23,
+        /* 1.4: which pictures of a game are in usbloadernx/arts/ on its drive (a mask of 1 << ArtKind), and one of them. */
+        GetGameArtKinds      = 24,
+        GetGameArt           = 25,
     };
 
     enum VersionFlag : std::uint32_t {
@@ -83,6 +88,8 @@ namespace usbl::protocol {
 
     /* NACP icons are 256x256 JPEGs, well under this. */
     constexpr std::size_t MaxIconSize = 0x40000;
+    /* GameTDB's largest pictures (the opened cover) are well under this. */
+    constexpr std::size_t MaxArtSize = 0x200000;
 
     enum class ConfigKey : std::uint8_t {
         AutoRegister    = 0,
@@ -195,6 +202,23 @@ namespace usbl::protocol {
         std::uint8_t reserved[7];
     };
     static_assert(sizeof(SetLanguageInput) == 0x18);
+
+    /* 1.4: the pictures in usbloadernx/arts/<folder>/<application id>.<extension> on a game's drive (FORMATS.md). */
+    enum class ArtKind : std::uint8_t {
+        Cover  = 0,  /* cover/  .jpg */
+        Box    = 1,  /* box/    .png */
+        Spread = 2,  /* spread/ .jpg */
+        Cart   = 3,  /* cart/   .png */
+
+        Count,
+    };
+
+    struct GameArtInput {
+        std::uint64_t application_id;
+        ArtKind kind;
+        std::uint8_t padding[7];
+    };
+    static_assert(sizeof(GameArtInput) == 0x10);
 
     struct SetGameHiddenInput {
         std::uint64_t application_id;

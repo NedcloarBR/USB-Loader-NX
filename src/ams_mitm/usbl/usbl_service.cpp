@@ -135,6 +135,18 @@ namespace ams::mitm::usbl {
         R_SUCCEED();
     }
 
+    Result Service::GetGameArtKinds(sf::Out<u8> out, ncm::ApplicationId application_id) {
+        out.SetValue(GetDriveArtKinds({ application_id.value }));
+        R_SUCCEED();
+    }
+
+    Result Service::GetGameArt(sf::Out<u32> out_size, const sf::OutBuffer &out, const ::usbl::protocol::GameArtInput &input) {
+        size_t size = 0;
+        R_TRY(ReadDriveArt(std::addressof(size), out.GetPointer(), out.GetSize(), { input.application_id }, input.kind));
+        out_size.SetValue(static_cast<u32>(size));
+        R_SUCCEED();
+    }
+
     Result Service::GetGameDisplayVersion(sf::Out<::usbl::protocol::DisplayVersion> out, ncm::ApplicationId application_id) {
         ::usbl::protocol::DisplayVersion version = {};
         R_TRY(ReadServedProgramDisplayVersion(version.text, sizeof(version.text), { application_id.value }));

@@ -38,7 +38,9 @@
     AMS_SF_METHOD_INFO(C, H, 20, Result, GetVersion,             (sf::Out<::usbl::protocol::VersionInfo> out),                                                              (out))               \
     AMS_SF_METHOD_INFO(C, H, 21, Result, GetLanguage,            (sf::Out<::usbl::protocol::Language> out),                                                                 (out))               \
     AMS_SF_METHOD_INFO(C, H, 22, Result, SetLanguage,            (const ::usbl::protocol::SetLanguageInput &input),                                                         (input))             \
-    AMS_SF_METHOD_INFO(C, H, 23, Result, ListLeftOutFiles,       (sf::Out<s32> out_count, const sf::OutArray<::usbl::protocol::LeftOutFile> &out),                          (out_count, out))
+    AMS_SF_METHOD_INFO(C, H, 23, Result, ListLeftOutFiles,       (sf::Out<s32> out_count, const sf::OutArray<::usbl::protocol::LeftOutFile> &out),                          (out_count, out))  \
+    AMS_SF_METHOD_INFO(C, H, 24, Result, GetGameArtKinds,        (sf::Out<u8> out, ncm::ApplicationId application_id),                                                      (out, application_id)) \
+    AMS_SF_METHOD_INFO(C, H, 25, Result, GetGameArt,             (sf::Out<u32> out_size, const sf::OutBuffer &out, const ::usbl::protocol::GameArtInput &input),            (out_size, out, input))
 
 AMS_SF_DEFINE_INTERFACE(ams::mitm::usbl::impl, IService, AMS_USBL_I_SERVICE_INTERFACE_INFO, 0x00000000)
 

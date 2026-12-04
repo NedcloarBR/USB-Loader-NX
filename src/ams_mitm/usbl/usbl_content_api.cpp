@@ -18,6 +18,7 @@
 #include "content/usbl_content_index.hpp"
 #include "content/usbl_known_contents.hpp"
 #include "storage/usbl_volume.hpp"
+#include "storage/usbl_usb_file_storage.hpp"
 #include "usbl_results.hpp"
 
 namespace ams::mitm::usbl {
@@ -149,6 +150,67 @@ namespace ams::mitm::usbl {
 
     Result OpenServedBaseProgramContentStorage(std::shared_ptr<ams::fs::IStorage> *out, ncm::ProgramId program_id, fssystem::NcaHeader::ContentType content_type) {
         R_RETURN(ToServedResult(OpenIndexedContentStorage(out, program_id, content_type, ContentLayer::Base), IsKnownProgram(program_id)));
+    }
+
+    namespace {
+
+        /* The Desktop Manager's layout (FORMATS.md), the same folders and extensions as the Manager's own cache. */
+        constexpr const char *ArtFolders[]    = { "cover", "box", "spread", "cart" };
+        constexpr const char *ArtExtensions[] = { "jpg", "png", "jpg", "png" };
+        static_assert(std::size(ArtFolders) == static_cast<size_t>(::usbl::protocol::ArtKind::Count));
+
+        /* Requires the volume lock. The drive the game's Control content is on, if it is mounted. */
+        bool FindGameDrive(s32 *out, ncm::ProgramId application_id) {
+            IndexedContent content;
+            const char *path;
+            if (R_FAILED(FindIndexedContent(std::addressof(content), std::addressof(path), application_id, NcaContentType::Control, ContentLayer::Base))) {
+                return false;
+            }
+            *out = content.drive;
+            return IsVolumeMounted(content.drive);
+        }
+
+        void MakeArtPath(char *out, size_t out_size, s32 drive, ncm::ProgramId application_id, size_t kind) {
+            util::SNPrintf(out, out_size, "%d:/usbloadernx/arts/%s/%016" PRIX64 ".%s", drive, ArtFolders[kind], application_id.value, ArtExtensions[kind]);
+        }
+
+    }
+
+    u8 GetDriveArtKinds(ncm::ProgramId application_id) {
+        std::scoped_lock lk(GetVolumeLock());
+        s32 drive;
+        if (!FindGameDrive(std::addressof(drive), application_id)) {
+            return 0;
+        }
+        u8 kinds = 0;
+        for (size_t kind = 0; kind < std::size(ArtFolders); ++kind) {
+            char path[0x80];
+            MakeArtPath(path, sizeof(path), drive, application_id, kind);
+            if (FILINFO info; f_stat(path, std::addressof(info)) == FR_OK && info.fsize > 0 && info.fsize <= ::usbl::protocol::MaxArtSize) {
+                kinds |= static_cast<u8>(1u << kind);
+            }
+        }
+        return kinds;
+    }
+
+    Result ReadDriveArt(size_t *out_size, void *dst, size_t dst_size, ncm::ProgramId application_id, ::usbl::protocol::ArtKind kind) {
+        R_UNLESS(kind < ::usbl::protocol::ArtKind::Count, usbl::ResultOutOfRange());
+
+        std::scoped_lock lk(GetVolumeLock());
+        s32 drive;
+        R_UNLESS(FindGameDrive(std::addressof(drive), application_id), usbl::ResultDriveNotConnected());
+
+        char path[0x80];
+        MakeArtPath(path, sizeof(path), drive, application_id, static_cast<size_t>(kind));
+        FIL file;
+        R_TRY(ConvertFatFsResult(f_open(std::addressof(file), path, FA_READ)));
+        ON_SCOPE_EXIT { f_close(std::addressof(file)); };
+
+        const size_t size = static_cast<size_t>(f_size(std::addressof(file)));
+        R_UNLESS(size <= dst_size, ams::fs::ResultInvalidSize());
+        R_TRY(ReadFileAt(std::addressof(file), 0, dst, size));
+        *out_size = size;
+        R_SUCCEED();
     }
 
 }
