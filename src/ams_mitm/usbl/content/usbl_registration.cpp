@@ -1103,7 +1103,40 @@ namespace ams::mitm::usbl::content {
         }
     }
 
+    namespace {
+
+        constexpr size_t HomeUpdateStackSize = 32_KB;
+        alignas(os::ThreadStackAlignment) constinit u8 g_home_update_stack[HomeUpdateStackSize];
+        constinit os::ThreadType g_home_update_thread;
+        constinit os::EventType g_home_update_event;
+        constinit std::atomic<u32> g_home_updates = 0;
+
+        void HomeUpdateThreadFunction(void *) {
+            while (true) {
+                os::WaitEvent(std::addressof(g_home_update_event));
+                const u32 updates = g_home_updates.exchange(0);
+                if (updates & HomeUpdate_Visibility) {
+                    ApplyHomeVisibility();
+                }
+                if (updates & HomeUpdate_Records) {
+                    RefreshApplicationRecords();
+                }
+            }
+        }
+
+    }
+
+    void RequestHomeUpdate(u32 updates) {
+        g_home_updates |= updates;
+        os::SignalEvent(std::addressof(g_home_update_event));
+    }
+
     void StartHomeRefreshThread() {
+        os::InitializeEvent(std::addressof(g_home_update_event), false, os::EventClearMode_AutoClear);
+        R_ABORT_UNLESS(os::CreateThread(std::addressof(g_home_update_thread), HomeUpdateThreadFunction, nullptr, g_home_update_stack, sizeof(g_home_update_stack), AMS_GET_SYSTEM_THREAD_PRIORITY(mitm_usbl, IpcServer)));
+        os::SetThreadNamePointer(std::addressof(g_home_update_thread), AMS_GET_SYSTEM_THREAD_NAME(mitm_usbl, IpcServer));
+        os::StartThread(std::addressof(g_home_update_thread));
+
         os::InitializeEvent(std::addressof(g_home_refresh_event), false, os::EventClearMode_AutoClear);
         R_ABORT_UNLESS(os::CreateThread(std::addressof(g_home_refresh_thread), HomeRefreshThreadFunction, nullptr, g_home_refresh_stack, sizeof(g_home_refresh_stack), AMS_GET_SYSTEM_THREAD_PRIORITY(mitm_usbl, IpcServer)));
         os::SetThreadNamePointer(std::addressof(g_home_refresh_thread), AMS_GET_SYSTEM_THREAD_NAME(mitm_usbl, IpcServer));

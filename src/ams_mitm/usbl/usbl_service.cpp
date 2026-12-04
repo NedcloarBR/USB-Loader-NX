@@ -80,14 +80,15 @@ namespace ams::mitm::usbl {
         R_UNLESS(input.key < ConfigKey::Count, usbl::ResultOutOfRange());
         R_TRY(usbl::SetConfigValue(input.key, input.enabled, input.overwrite));
 
-        /* HOME follows the new value right away instead of at the next boot or plug. Notifications are read at each one. */
+        /* HOME follows the new value right away instead of at the next boot or plug, on a thread of its own: the Manager */
+        /* shows the change at once. Notifications are read at each one. */
         switch (input.key) {
             case ConfigKey::AutoRegister:
             case ConfigKey::HideWhenRemoved:
-                content::ApplyHomeVisibility();
+                content::RequestHomeUpdate(content::HomeUpdate_Visibility);
                 break;
             case ConfigKey::Badge:
-                content::RefreshApplicationRecords();
+                content::RequestHomeUpdate(content::HomeUpdate_Records);
                 break;
             default:
                 break;

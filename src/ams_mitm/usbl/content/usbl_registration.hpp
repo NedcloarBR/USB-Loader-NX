@@ -44,6 +44,15 @@ namespace ams::mitm::usbl::content {
     void FinishHomeRefresh();
     void StartHomeRefreshThread();
 
+    /* What a Manager setting changes on HOME, done on a thread of its own so the Manager's request returns at once */
+    /* (applying it pushes or removes every game's record: seconds with many games). Several requests in a row are */
+    /* done once. */
+    enum HomeUpdate : u32 {
+        HomeUpdate_Visibility = 1 << 0,
+        HomeUpdate_Records    = 1 << 1,
+    };
+    void RequestHomeUpdate(u32 updates);
+
     /* Manager: registers and pushes one plugged-in game even with auto_register off or hidden in the Manager, so ns can
      * launch it; once the game is closed (pm), its record goes again if the options do not want it on HOME. Writes the
      * SD card ncm database and ns records. */
