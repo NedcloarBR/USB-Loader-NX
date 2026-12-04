@@ -4,8 +4,8 @@ use xts_mode::Xts128;
 
 pub fn ecb_decrypt(key: &[u8; 16], data: &mut [u8]) {
     let cipher = Aes128::new(key.into());
-    for block in data.chunks_exact_mut(16) {
-        cipher.decrypt_block(block.into());
+    for block in data.as_chunks_mut::<16>().0 {
+        cipher.decrypt_block(block.as_mut_slice().into());
     }
 }
 

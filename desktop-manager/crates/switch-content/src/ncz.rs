@@ -40,7 +40,9 @@ pub fn layout(source: &dyn ReadAt) -> Result<Layout> {
     }
     let sections = source.read_vec(HEADER_SIZE + 0x10, (count * SECTION_SIZE) as usize)?;
     let end = sections
-        .chunks_exact(SECTION_SIZE as usize)
+        .as_chunks::<{ SECTION_SIZE as usize }>()
+        .0
+        .iter()
         .map(|s| u64_at(s, 0).saturating_add(u64_at(s, 8)))
         .max()
         .unwrap_or(HEADER_SIZE);
@@ -101,8 +103,8 @@ fn decompress_blocks(source: &dyn ReadAt, offset: u64, max_size: u64) -> Result<
     let sizes = source.read_vec(offset + 0x18, (count * 4) as usize)?;
     let mut position = offset + 0x18 + count * 4;
     let mut body = Vec::with_capacity(body_size as usize);
-    for (block, stored) in sizes.chunks_exact(4).enumerate() {
-        let stored = u32::from_le_bytes(stored.try_into().expect("4 bytes")) as u64;
+    for (block, stored) in sizes.as_chunks::<4>().0.iter().enumerate() {
+        let stored = u32::from_le_bytes(*stored) as u64;
         let length = block_size.min(body_size - block as u64 * block_size);
         let data = source.read_vec(position, stored as usize)?;
         if stored == length {
@@ -220,7 +222,9 @@ pub fn sections(source: &dyn ReadAt) -> Result<Vec<Section>> {
     }
     let raw = source.read_vec(HEADER_SIZE + 0x10, (count * SECTION_SIZE) as usize)?;
     Ok(raw
-        .chunks_exact(SECTION_SIZE as usize)
+        .as_chunks::<{ SECTION_SIZE as usize }>()
+        .0
+        .iter()
         .map(|s| Section {
             offset: u64_at(s, 0),
             size: u64_at(s, 8),
@@ -262,8 +266,8 @@ pub fn for_each_body_chunk(
             let body_size = u64_at(&header, 16);
             let sizes = source.read_vec(layout.data_offset + 0x18, (count * 4) as usize)?;
             let mut position = layout.data_offset + 0x18 + count * 4;
-            for (block, stored) in sizes.chunks_exact(4).enumerate() {
-                let stored = u32::from_le_bytes(stored.try_into().expect("4 bytes")) as u64;
+            for (block, stored) in sizes.as_chunks::<4>().0.iter().enumerate() {
+                let stored = u32::from_le_bytes(*stored) as u64;
                 let length = block_size.min(body_size - block as u64 * block_size);
                 let data = source.read_vec(position, stored as usize)?;
                 let mut plain = if stored == length {

@@ -80,7 +80,9 @@ pub fn parse_cnmt(data: &[u8]) -> Result<ContentMeta> {
         .get(start..start + count * 0x38)
         .ok_or(Error::Invalid("cnmt contents"))?;
     let contents = table
-        .chunks_exact(0x38)
+        .as_chunks::<0x38>()
+        .0
+        .iter()
         .map(|c| ContentInfo {
             id: c[0x20..0x30].try_into().expect("16 bytes"),
             kind: c[0x36],
