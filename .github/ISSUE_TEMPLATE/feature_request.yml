@@ -13,7 +13,8 @@ body:
       label: Area
       options:
         - HOME menu
-        - Manager
+        - Manager (on the console)
+        - Desktop Manager (Windows, Linux, macOS)
         - Themes
         - Installation and packaging
         - Documentation

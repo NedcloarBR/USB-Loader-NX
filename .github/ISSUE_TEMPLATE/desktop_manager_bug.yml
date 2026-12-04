@@ -1,0 +1,105 @@
+name: Problem with the Desktop Manager
+description: The app for Windows, Linux or macOS does not work, crashes or behaves differently than described
+labels: [bug, desktop-manager]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For the app that runs on the console, use **Problem** instead. Please search the [open issues](https://github.com/NedcloarBR/USB-Loader-NX/issues?q=is%3Aissue+label%3Adesktop-manager) first. Never attach your `prod.keys` or anything from it.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, with the message the app showed if any. A screenshot helps.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add the folder with the dumps
+        2. Check the game and choose Transfer to → E:
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - PC library (reading the dumps, names, icons)
+        - Drives (detection, space, file system)
+        - Transfer to a drive
+        - Conversion on the PC (compress, decompress, make ready for the console)
+        - Covers and art (GameTDB)
+        - Deleting from a drive
+        - Language or text
+        - Installation or start
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Desktop Manager version
+      placeholder: 0.1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - macOS (Apple silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: package
+    attributes:
+      label: Which download
+      options:
+        - Windows portable (.exe)
+        - Windows installer (setup .exe)
+        - Windows installer (.msi)
+        - .deb
+        - AppImage
+        - macOS (.dmg)
+        - Built from source
+    validations:
+      required: true
+
+  - type: input
+    id: drive
+    attributes:
+      label: Drive
+      description: Kind and size, file system, and how it is connected.
+      placeholder: 1 TB USB hard drive, exFAT, USB 3 port
+
+  - type: input
+    id: files
+    attributes:
+      label: Files
+      description: The formats involved (NSP, NSZ, XCI, XCZ), solid or not, and their size.
+      placeholder: Bayonetta 2 XCI (13.7 GB) + update NSZ
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Whether it happens with other games or drives, what changed since it last worked.

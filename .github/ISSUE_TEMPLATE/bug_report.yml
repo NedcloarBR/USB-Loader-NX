@@ -1,5 +1,5 @@
 name: Problem
-description: Something does not work, crashes or behaves differently than described
+description: Something on the console does not work, crashes or behaves differently than described (for the desktop app, use Problem with the Desktop Manager)
 labels: [bug]
 body:
   - type: markdown
