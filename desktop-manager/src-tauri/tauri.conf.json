@@ -1,0 +1,40 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "USB Loader NX Desktop Manager",
+	"identifier": "io.github.nedcloarbr.usbloadernx.manager",
+	"build": {
+		"beforeDevCommand": "yarn dev",
+		"devUrl": "http://localhost:1420",
+		"beforeBuildCommand": "yarn build",
+		"frontendDist": "../dist"
+	},
+	"app": {
+		"windows": [
+			{
+				"title": "USB Loader NX Desktop Manager",
+				"width": 1180,
+				"height": 760,
+				"minWidth": 1100,
+				"minHeight": 640
+			}
+		],
+		"security": {
+			"csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data:; style-src 'self' 'unsafe-inline'",
+			"assetProtocol": {
+				"enable": true,
+				"scope": ["$APPCACHE/icons/*", "$APPCACHE/art/**"]
+			}
+		}
+	},
+	"bundle": {
+		"active": true,
+		"targets": "all",
+		"icon": [
+			"icons/32x32.png",
+			"icons/128x128.png",
+			"icons/128x128@2x.png",
+			"icons/icon.icns",
+			"icons/icon.ico"
+		]
+	}
+}
