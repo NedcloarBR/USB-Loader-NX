@@ -16,6 +16,7 @@
 #include <stratosphere.hpp>
 #include "usbl_nca_filesystem.hpp"
 #include "usbl_nca_crypto.hpp"
+#include "../usbl_log.hpp"
 #include "../usbl_results.hpp"
 
 namespace ams::mitm::usbl::nca {
@@ -40,6 +41,37 @@ namespace ams::mitm::usbl::nca {
         constinit util::TypedStorage<fssrv::fscreator::RomFileSystemCreator>       g_rom_fs_creator = {};
         constinit util::TypedStorage<fssrv::fscreator::PartitionFileSystemCreator> g_partition_fs_creator = {};
         constinit util::TypedStorage<fssrv::fscreator::StorageOnNcaCreator>        g_storage_on_nca_creator = {};
+        /* Nintendo's own keys and checks, with the module's decompressor: the reader carries it into every storage built on it. */
+        constinit util::TypedStorage<fssrv::fscreator::StorageOnNcaCreator>        g_nintendo_storage_on_nca_creator = {};
+
+        /* LZ4 sections (compressed NCAs, games from 20.0.0 on): the decompressor comes from the reader, so this one serves
+         * every NCA the module opens. A failure is logged with the block's sizes and edges (bytes that arrive wrong show
+         * there); only the first ones, a game may retry. */
+        constexpr s32 MaxLoggedDecompressionFailures = 8;
+        constinit std::atomic<s32> g_logged_decompression_failures = 0;
+
+        Result DecompressLz4(void *dst, size_t dst_size, const void *src, size_t src_size) {
+            const int decompressed = util::DecompressLZ4(dst, dst_size, src, src_size);
+            R_SUCCEED_IF(decompressed == static_cast<int>(dst_size));
+
+            if (g_logged_decompression_failures.fetch_add(1) < MaxLoggedDecompressionFailures) {
+                const u8 *bytes = static_cast<const u8 *>(src);
+                const u8 *tail  = bytes + (src_size >= 8 ? src_size - 8 : 0);
+                Log("nca: lz4 block 0x%zx -> 0x%zx failed (%d); starts %02x%02x%02x%02x%02x%02x%02x%02x, ends %02x%02x%02x%02x%02x%02x%02x%02x",
+                    src_size, dst_size, decompressed,
+                    bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                    tail[0], tail[1], tail[2], tail[3], tail[4], tail[5], tail[6], tail[7]);
+            }
+            R_THROW(fs::ResultUnexpectedInCompressedStorageC());
+        }
+
+        constexpr fssystem::DecompressorFunction GetDecompressor(fssystem::CompressionType type) {
+            return type == fssystem::CompressionType_Lz4 ? DecompressLz4 : nullptr;
+        }
+
+        constexpr fssystem::NcaCompressionConfiguration CompressionConfiguration = {
+            .get_decompressor = GetDecompressor,
+        };
 
         /* The key derivation failure flag is process-wide; reader creation (header only) is serialized around it. */
         constinit os::SdkMutex g_open_reader_lock;
@@ -57,7 +89,28 @@ namespace ams::mitm::usbl::nca {
 
         util::ConstructAt(g_rom_fs_creator, GetPointer(g_allocator));
         util::ConstructAt(g_partition_fs_creator);
-        util::ConstructAt(g_storage_on_nca_creator, GetPointer(g_allocator), GetCryptoConfiguration(), *fssystem::GetNcaCompressionConfiguration(), GetPointer(g_buffer_manager), fs::impl::GetNcaHashGeneratorFactorySelector());
+        util::ConstructAt(g_storage_on_nca_creator, GetPointer(g_allocator), GetCryptoConfiguration(), CompressionConfiguration, GetPointer(g_buffer_manager), fs::impl::GetNcaHashGeneratorFactorySelector());
+        util::ConstructAt(g_nintendo_storage_on_nca_creator, GetPointer(g_allocator), *fssystem::GetNcaCryptoConfiguration(!spl::IsDevelopment()), CompressionConfiguration, GetPointer(g_buffer_manager), fs::impl::GetNcaHashGeneratorFactorySelector());
+    }
+
+    Result OpenNintendoReader(std::shared_ptr<fssystem::NcaReader> *out, std::shared_ptr<fs::IStorage> raw_nca) {
+        R_RETURN(GetReference(g_nintendo_storage_on_nca_creator).CreateNcaReader(out, std::move(raw_nca)));
+    }
+
+    void LogCompressedSection(const fssystem::NcaReader &reader, s32 section_index, const fssystem::NcaFsHeaderReader &header_reader, fs::IStorage &storage) {
+        constexpr s32 MaxLogged = 8;
+        static constinit std::atomic<s32> s_logged = 0;
+        if (!header_reader.ExistsCompressionLayer() || s_logged.fetch_add(1) >= MaxLogged) {
+            return;
+        }
+        const auto &bucket = header_reader.GetCompressionInfo().bucket;
+        fssystem::BucketTree::Header header;
+        std::memcpy(std::addressof(header), bucket.header, sizeof(header));
+        s64 size = -1;
+        R_DISCARD(storage.GetSize(std::addressof(size)));
+        Log("nca: section %d compressed: table at 0x%" PRIx64 " (0x%" PRIx64 " bytes, %d entries), section 0x%" PRIx64 " bytes, hash type %d, sparse %d, readable 0x%" PRIx64,
+            section_index, static_cast<s64>(bucket.offset), static_cast<s64>(bucket.size), header.entry_count, reader.GetFsSize(section_index),
+            static_cast<int>(header_reader.GetHashType()), header_reader.ExistsSparseLayer() ? 1 : 0, size);
     }
 
     Result OpenReader(std::shared_ptr<fssystem::NcaReader> *out, std::shared_ptr<fs::IStorage> raw_nca) {

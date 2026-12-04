@@ -83,7 +83,7 @@ namespace ams::mitm::fs {
 
         Result CreateReader(std::shared_ptr<fssystem::NcaReader> *out, std::shared_ptr<ams::fs::IStorage> raw_nca) {
             /* A re-signed header (repacked dump) only passes USB Loader NX's own check. */
-            R_TRY_CATCH(fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->CreateNcaReader(out, raw_nca)) {
+            R_TRY_CATCH(usbl::nca::OpenNintendoReader(out, raw_nca)) {
                 R_CATCH(ams::fs::ResultNcaHeaderSignature1VerificationFailed) {
                     R_TRY(usbl::nca::OpenReader(out, std::move(raw_nca)));
                 }
@@ -97,7 +97,10 @@ namespace ams::mitm::fs {
             R_TRY(CreateReader(std::addressof(reader), std::move(raw_nca)));
 
             std::shared_ptr<fssystem::IAsynchronousAccessSplitter> splitter;
-            R_RETURN(fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->Create(out, std::addressof(splitter), out_header_reader, std::move(reader), GetSectionIndex(filesystem_type)));
+            const s32 section_index = GetSectionIndex(filesystem_type);
+            R_TRY(fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->Create(out, std::addressof(splitter), out_header_reader, reader, section_index));
+            usbl::nca::LogCompressedSection(*reader, section_index, *out_header_reader, **out);
+            R_SUCCEED();
         }
 
         /* The program's own section, except the RomFS of an update: only changes (BKTR) laid over the base game's RomFS. */
@@ -120,7 +123,9 @@ namespace ams::mitm::fs {
             R_TRY(CreateReader(std::addressof(patch_reader), std::move(raw_nca)));
 
             std::shared_ptr<fssystem::IAsynchronousAccessSplitter> splitter;
-            R_RETURN(fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->CreateWithPatch(out, std::addressof(splitter), out_header_reader, std::move(base_reader), std::move(patch_reader), RomSectionIndex));
+            R_TRY(fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->CreateWithPatch(out, std::addressof(splitter), out_header_reader, base_reader, patch_reader, RomSectionIndex));
+            usbl::nca::LogCompressedSection(*patch_reader, RomSectionIndex, *out_header_reader, **out);
+            R_SUCCEED();
         }
 
         Result MountStorage(std::shared_ptr<ams::fs::fsa::IFileSystem> *out, std::shared_ptr<ams::fs::IStorage> storage, const fssystem::NcaFsHeaderReader &header_reader) {
