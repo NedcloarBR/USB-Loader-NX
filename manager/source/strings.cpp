@@ -186,8 +186,6 @@ namespace strings {
             "Settings.ThemeFeatureLayout",
             "Settings.ThemeFeatureImages",
             "Settings.ThemeFeatureColors",
-            "Settings.SettingBackdrop",
-            "Settings.SettingBackdropHelp",
             "Settings.SettingShelves",
             "Settings.SettingShelvesHelp",
             "Settings.ShelvesByFolder",

@@ -165,8 +165,6 @@
 		"ThemeFeatureLayout": "Own layout",
 		"ThemeFeatureImages": "Images",
 		"ThemeFeatureColors": "Colors",
-		"SettingBackdrop": "Game backdrop",
-		"SettingBackdropHelp": "The selected game's cover or icon, blurred, behind the home screen.",
 		"SettingShelves": "Shelves by",
 		"SettingShelvesHelp": "How the Shelves view groups the games.",
 		"ShelvesByFolder": "Folder",

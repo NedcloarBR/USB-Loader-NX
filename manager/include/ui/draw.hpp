@@ -63,10 +63,6 @@ namespace ui::draw {
     };
     void ImageQuad(SDL_Texture *texture, const Corner (&corners)[4], bool flip = false, double span = 1.0);
 
-    /* `source` center-cropped to 16:9 and shrunk to a few pixels; drawn back over the screen with linear filtering, it
-     * is a soft blur of the picture. Null when the renderer cannot draw into a texture. */
-    SDL_Texture *MakeBlurred(SDL_Texture *source);
-
     /* A texture stretched to the rectangle as nine slices: its corners, `border` texture px wide, keep their size. */
     void NineSlice(SDL_Texture *texture, double border, double x, double y, double w, double h, u8 alpha = 0xFF);
     /* The theme's image for `skin` over the rectangle; false when the theme has none (draw the built-in shape then). */

@@ -163,10 +163,6 @@ namespace ui {
             std::vector<TapTarget> taps;
 
             /* The selected game's art blurred behind everything; the previous one fades out under it. */
-            pu::sdl2::TextureHandle::Ref backdrop, backdrop_previous;
-            SDL_Texture *backdrop_source = nullptr;
-            Motion backdrop_fade{0.45};
-            void UpdateBackdrop();
 
             /* The whole screen fades in when it is entered. */
             Motion enter{0.28};

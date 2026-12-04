@@ -454,18 +454,6 @@ namespace ui {
         this->last_rects.clear();
         UpdateMetrics();
         AddPaint(*this, []() { draw::Background(); });
-        this->UpdateBackdrop();
-        if (this->backdrop != nullptr) {
-            AddPaint(*this, [this]() {
-                const double t = this->backdrop_fade.Progress();
-                if (this->backdrop_previous != nullptr && t < 1.0) {
-                    draw::Image(this->backdrop_previous->Get(), 0, 0, DesignWidth, DesignHeight, static_cast<u8>((1.0 - t) * 255));
-                }
-                draw::Image(this->backdrop->Get(), 0, 0, DesignWidth, DesignHeight, static_cast<u8>(t * 255));
-                /* Dimmed so text stays readable over any picture. */
-                draw::Rect(0, 0, DesignWidth, DesignHeight, color::WithAlpha(color::Ground, 0xB8));
-            });
-        }
 
         if (layout.toolbar) {
             this->AddHeader();
@@ -510,25 +498,6 @@ namespace ui {
                 draw::Rect(0, 0, DesignWidth, DesignHeight, color::WithAlpha(color::Ground, static_cast<u8>((1.0 - progress) * 255)));
             }
         });
-    }
-
-    void LibraryScreen::UpdateBackdrop() {
-        const auto *game = this->GetSelectedGame();
-        SDL_Texture *source = nullptr;
-        if (game != nullptr && theme::ShowsGameBackdrop()) {
-            source = art::GetTexture(game->status.application_id, art::Kind::Cover);
-            if (source == nullptr && game->icon != nullptr) {
-                source = game->icon->Get();
-            }
-        }
-        if (source == this->backdrop_source) {
-            return;
-        }
-        this->backdrop_source = source;
-        this->backdrop_previous = this->backdrop;
-        SDL_Texture *blurred = source != nullptr ? draw::MakeBlurred(source) : nullptr;
-        this->backdrop = blurred != nullptr ? pu::sdl2::TextureHandle::New(blurred) : pu::sdl2::TextureHandle::Ref();
-        this->backdrop_fade.Start();
     }
 
     void LibraryScreen::Enter() {
@@ -774,7 +743,7 @@ namespace ui {
             double x;
             Id label;
         } columns[] = { { name_x, Id::ListColumnGame }, { drive_x, Id::ListColumnDrive }, { version_x, Id::RowVersion }, { size_x, Id::RowSize }, { played_x, Id::RowPlayTime } };
-        if (theme::BackgroundImage() != nullptr || this->backdrop != nullptr) {
+        if (theme::BackgroundImage() != nullptr) {
             AddPaint(*this, [top, list_w, rows]() { draw::RoundRect(Edge - 8, top - 6, list_w + 16, HeadH + rows * RowH + 12, 16, color::WithAlpha(color::Ground, 0xC0)); });
         }
         for (const auto &column : columns) {

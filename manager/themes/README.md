@@ -57,7 +57,6 @@ Anything left out keeps the default, so a theme can change a single color. A `th
 | `Images.PanelBorder`, `.CardBorder`, `.CardFocusedBorder`, `.ChipBorder`, `.ButtonBorder`, `.ButtonActiveBorder`, `.FocusRingBorder` | `0` to `256` (default `16`) | How wide those corners are, in the image's px |
 | `Images.Icon.Usb`, `.Clock`, `.Warning`, `.Chevron`, `.Star`, `.Package`, `.Grid` | A file of the theme: PNG | PNGs in place of the built-in icons |
 | `Images.IconTint` | `on`, `off` (default `off`) | `on`: icons and the focus ring image take the color they are drawn in (draw them white); otherwise they keep their own |
-| `Images.GameBackdrop` | `on`, `off` (default `on`) | The selected game's cover or icon, blurred, behind the home screen (the player can turn it off too); on by default unless the theme has its own `Images.Background` |
 | `Fonts.Regular` | A file of the theme: TTF, OTF | A TTF or OTF (up to 16 MB) for all the text; letters it lacks (other scripts, button glyphs) come from the console's font |
 | `Fonts.Scale` | `0.8` to `1.25` (default `1`) | The font's size against the console's |
 | `Sounds.Music` | A file of the theme: OGG, MP3, WAV | Background music, under the sound effects; the player can turn it off in the settings |

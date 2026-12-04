@@ -287,37 +287,6 @@ namespace ui::draw {
         SDL_RenderGeometry(R(), texture, vertices, 4, indices, 6);
     }
 
-    SDL_Texture *MakeBlurred(SDL_Texture *source) {
-        constexpr int Width = 32, Height = 18;
-        int sw = 0, sh = 0;
-        if (source == nullptr || SDL_QueryTexture(source, nullptr, nullptr, &sw, &sh) != 0 || sw <= 0 || sh <= 0) {
-            return nullptr;
-        }
-        SDL_Texture *target = SDL_CreateTexture(R(), SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, Width, Height);
-        if (target == nullptr) {
-            return nullptr;
-        }
-        /* The middle band of the picture, as wide as the screen's shape allows. */
-        SDL_Rect crop = { 0, 0, sw, sh };
-        if (sw * Height > sh * Width) {
-            crop.w = sh * Width / Height;
-            crop.x = (sw - crop.w) / 2;
-        } else {
-            crop.h = sw * Height / Width;
-            crop.y = (sh - crop.h) / 2;
-        }
-        SDL_Texture *previous = SDL_GetRenderTarget(R());
-        SDL_SetRenderTarget(R(), target);
-        SDL_SetRenderDrawColor(R(), 0, 0, 0, 0xFF);
-        SDL_RenderClear(R());
-        SDL_SetTextureScaleMode(source, SDL_ScaleModeLinear);
-        SDL_RenderCopy(R(), source, &crop, nullptr);
-        SDL_SetRenderTarget(R(), previous);
-        SDL_SetTextureScaleMode(target, SDL_ScaleModeLinear);
-        SDL_SetTextureBlendMode(target, SDL_BLENDMODE_BLEND);
-        return target;
-    }
-
     void NineSlice(SDL_Texture *texture, double border, double x, double y, double w, double h, u8 alpha) {
         if (texture == nullptr) {
             return;

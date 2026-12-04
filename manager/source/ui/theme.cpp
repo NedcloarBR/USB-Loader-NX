@@ -111,8 +111,6 @@ namespace ui::theme {
         /* Screens whose components a theme can place; anything else under Layout. is a whole-screen setting. */
         constexpr const char *ComponentScreens[] = { "Home", "Game", "Drives", "Settings" };
         std::map<std::string, std::map<std::string, ComponentProperties>> g_components;
-        bool g_game_backdrop = true;
-        constexpr char GameBackdropKey[] = "game_backdrop";
         std::string g_default_view;
         ThemeFont *g_font = nullptr;
         constexpr long MaxFontFile = 16 * 1024 * 1024;
@@ -582,8 +580,6 @@ namespace ui::theme {
                 start = end + 1;
             }
             g_default_view = Value(table, "Views.Default");
-            const std::string backdrop = Value(table, "Images.GameBackdrop");
-            g_game_backdrop = backdrop.empty() ? Value(table, "Images.Background").empty() : backdrop != "off";
 
             const std::string font_scale = Value(table, "Fonts.Scale");
             const double scale = font_scale.empty() ? 1.0 : std::clamp(std::strtod(font_scale.c_str(), nullptr), 0.8, 1.25);
@@ -637,18 +633,6 @@ namespace ui::theme {
 
     bool SetShelvesByGenre(bool by_genre) {
         return settings::SetInt("shelves_by_genre", by_genre ? 1 : 0);
-    }
-
-    bool IsGameBackdropEnabled() {
-        return settings::GetInt(GameBackdropKey, 1) != 0;
-    }
-
-    bool SetGameBackdropEnabled(bool enabled) {
-        return settings::SetInt(GameBackdropKey, enabled ? 1 : 0);
-    }
-
-    bool ShowsGameBackdrop() {
-        return g_game_backdrop && IsGameBackdropEnabled();
     }
 
     std::vector<std::string> EnabledViews() {

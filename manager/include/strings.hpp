@@ -190,8 +190,6 @@ namespace strings {
         ThemeFeatureImages,
         ThemeFeatureColors,
 
-        SettingBackdrop,
-        SettingBackdropHelp,
         SettingShelves,
         SettingShelvesHelp,
         ShelvesByFolder,

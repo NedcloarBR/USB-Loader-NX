@@ -168,7 +168,6 @@ namespace ui {
             { Id::SettingMusicVolume, Id::SettingMusicVolumeHelp, [] { return false; }, [](bool) { return true; },
               [] { return !theme::MusicPath().empty() && sound::IsMusicEnabled(); }, nullptr, Id::SettingMusicUnavailable,
               sound::GetMusicVolume, sound::SetMusicVolume },
-            { Id::SettingBackdrop, Id::SettingBackdropHelp, theme::IsGameBackdropEnabled, theme::SetGameBackdropEnabled, [] { return true; } },
             { Id::SettingShelves, Id::SettingShelvesHelp, [] { return false; }, [](bool) { return theme::SetShelvesByGenre(!theme::ShelvesByGenre()); }, [] { return true; },
               [] { return strings::Get(theme::ShelvesByGenre() ? Id::ShelvesByGenre : Id::ShelvesByFolder); } },
             { Id::SettingArt, Id::SettingArtHelp, art::IsEnabled, art::SetEnabled, [] { return true; } },

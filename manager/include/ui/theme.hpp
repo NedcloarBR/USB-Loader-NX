@@ -159,11 +159,6 @@ namespace ui {
         /* Images.IconTint: icons take the color they are drawn in (their own colors otherwise). */
         bool TintsIcons();
 
-        /* The selected game's art, blurred, behind the home screen: the player's choice (manager.ini game_backdrop, on
-         * by default) and the theme's (Images.GameBackdrop; a theme with its own background turns it on itself). */
-        bool IsGameBackdropEnabled();
-        bool SetGameBackdropEnabled(bool enabled);
-        bool ShowsGameBackdrop();
 
         /* How the Shelves view groups games: by folder under usbloadernx/games (false) or by GameTDB genre (true);
          * manager.ini shelves_by_genre. */

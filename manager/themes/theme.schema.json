@@ -204,15 +204,6 @@
 						"off"
 					],
 					"default": "off"
-				},
-				"GameBackdrop": {
-					"type": "string",
-					"description": "The selected game's cover or icon, blurred, behind the home screen (the player can turn it off too); on by default unless the theme has its own `Images.Background`",
-					"enum": [
-						"on",
-						"off"
-					],
-					"default": "on"
 				}
 			}
 		},
