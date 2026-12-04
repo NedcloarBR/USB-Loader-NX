@@ -187,8 +187,11 @@ namespace ams::mitm::usbl::content {
 
             /* Pushed even when the record already says Installed: ns computes "all contents present" at boot */
             /* and only recomputes it on a push, so a drive connected after boot would otherwise stay "corrupted". */
-            if (const auto event = FindApplicationRecordEvent(application_id); event.has_value()) {
-                Log("register %016" PRIx64 ": ns record found (last event %u), pushing again", application_id.value, *event);
+            /* Listing every record takes a while with many games: only for the debug log. */
+            if (IsDebugEnabled()) {
+                if (const auto event = FindApplicationRecordEvent(application_id); event.has_value()) {
+                    Log("register %016" PRIx64 ": ns record found (last event %u), pushing again", application_id.value, *event);
+                }
             }
 
             ::Service app_manager;
@@ -512,7 +515,54 @@ namespace ams::mitm::usbl::content {
         /* The game ShowGameForLaunch is registering: pushed even if hidden in the Manager. */
         constinit ncm::ApplicationId g_launching_application = {};
 
-        Result RegisterApplication(ncm::ContentMetaDatabase &db, const IndexedContent &meta_content) {
+        /* The pushes of a whole drive, made one after the other once every game is ready. Each push makes HOME reload */
+        /* its grid (the icons blink); a game ready only after the previous one was read from the drive would make it */
+        /* reload once per game, seconds apart. */
+        class PushQueue {
+            private:
+                struct Push {
+                    ncm::ApplicationId application_id;
+                    s32 first_record;
+                    s32 record_count;
+                    s32 add_on_count;
+                    u32 version;
+                    bool with_patch;
+                };
+
+                TemporaryArray<ContentStorageRecord> m_records;
+                TemporaryArray<Push> m_pushes;
+                s32 m_record_count = 0;
+                s32 m_push_count = 0;
+            public:
+                PushQueue(s32 max_records, s32 max_pushes) : m_records(max_records), m_pushes(max_pushes) { /* ... */ }
+
+                bool Add(ncm::ApplicationId application_id, const ContentStorageRecord *records, s32 record_count, s32 add_on_count, u32 version, bool with_patch) {
+                    if (m_push_count >= m_pushes.Count() || m_record_count + record_count > m_records.Count()) {
+                        return false;
+                    }
+                    std::copy(records, records + record_count, m_records.Get() + m_record_count);
+                    m_pushes[m_push_count++] = { application_id, m_record_count, record_count, add_on_count, version, with_patch };
+                    m_record_count += record_count;
+                    return true;
+                }
+
+                void PushAll() {
+                    for (s32 i = 0; i < m_push_count; ++i) {
+                        const Push &push = m_pushes[i];
+                        if (const Result result = PushApplicationRecord(push.application_id, m_records.Get() + push.first_record, push.record_count); R_FAILED(result)) {
+                            Log("register %016" PRIx64 ": push failed 2%03d-%04d", push.application_id.value, result.GetModule(), result.GetDescription());
+                            continue;
+                        }
+                        Log("register %016" PRIx64 ": ns application record ok (Installed, v%u%s, %d add-on contents)", push.application_id.value, push.version, push.with_patch ? " with update" : "", push.add_on_count);
+                    }
+                    if (m_push_count > 0) {
+                        Log("register: %d game(s) pushed together", m_push_count);
+                    }
+                }
+        };
+
+        /* `queue`: where the push waits for the other games (null: pushed at once). */
+        Result RegisterApplication(ncm::ContentMetaDatabase &db, const IndexedContent &meta_content, PushQueue *queue = nullptr) {
             ncm::AutoBuffer meta;
             R_TRY(ReadPackagedContentMeta(std::addressof(meta), meta_content.program_id));
 
@@ -570,6 +620,10 @@ namespace ams::mitm::usbl::content {
                 R_SUCCEED();
             }
 
+            if (queue != nullptr && queue->Add({ key.id }, records.Get(), record_count, record_count - application_record_count, version, patch_key.has_value())) {
+                R_SUCCEED();
+            }
+
             R_TRY(PushApplicationRecord({ key.id }, records.Get(), record_count));
             Log("register %016" PRIx64 ": ns application record ok (Installed, v%u%s, %d add-on contents)", key.id, version, patch_key.has_value() ? " with update" : "", record_count - application_record_count);
             R_SUCCEED();
@@ -602,11 +656,14 @@ namespace ams::mitm::usbl::content {
             return;
         }
 
+        /* Every record is a meta of the index, so the index count bounds them; with no room, each game is pushed at once. */
+        PushQueue queue(GetIndexedContentCountLocked(), count);
         for (s32 i = 0; i < count; ++i) {
-            if (const Result result = RegisterApplication(db, metas[i]); R_FAILED(result)) {
+            if (const Result result = RegisterApplication(db, metas[i], std::addressof(queue)); R_FAILED(result)) {
                 Log("register %016" PRIx64 ": failed 2%03d-%04d", metas[i].program_id.value, result.GetModule(), result.GetDescription());
             }
         }
+        queue.PushAll();
     }
 
     namespace {
