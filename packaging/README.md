@@ -19,7 +19,7 @@ Play your Nintendo Switch games (`.xci` and `.nsp` files, or `.nsz` and `.xcz` c
 - A game's update and DLC must be on the **same drive** as the game.
 - Do not unplug the drive while one of its games is running.
 - If HOME says "The software needs to be updated", choose **Cancel**. It means the game was played with an update that is no longer on its drive: put the update back on the game's drive.
-- Compressed games (`.nsz` and `.xcz`) do not work yet.
+- Compressed games (`.nsz` and `.xcz`) must be in **block mode**. The USB Loader NX Desktop Manager (below) converts solid ones for you.
 
 ## The USB Loader NX Manager
 
@@ -28,16 +28,20 @@ Open it from the homebrew menu (the Album). It shows your games, how much space 
 | Button | Action |
 |---|---|
 | Left / Right | Pick a game |
-| A | Play |
+| A | Play (shelf and cases) or open the game's details |
 | Down | Launch and Details buttons |
-| R | Switch between shelf and grid |
+| L / R | Previous or next view: shelf, grid, covers, cases, shelves, list |
 | Y | The USB drives |
 | X | Change the order |
 | ZL | Search by name |
-| + | Settings: show or hide games on HOME, USB badge on the icons, sounds, themes |
+| + | Settings: show or hide games on HOME and in the Manager, USB badge on the icons, sounds, themes, GameTDB covers |
 | − | Exit |
 
 The package includes the **Midnight** theme. To change themes: **+ > Manager > Theme**, pick one and press A.
+
+## The USB Loader NX Desktop Manager (computer)
+
+An app for Windows, Linux and macOS, downloaded from the same release page: keep your dumps' library on the computer and send games to the drive with their covers (the Manager shows them with no internet), compressing them on the way if you want; or convert NSP ↔ NSZ and XCI ↔ XCZ. It uses your own `prod.keys` (from your console, with Lockpick_RCM), which stays on your computer. On Windows, the portable `.exe` needs no install: put `prod.keys` next to it.
 
 ## Something went wrong?
 

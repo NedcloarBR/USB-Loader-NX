@@ -20,7 +20,7 @@ Open it from the homebrew menu (the Album).
 |---|---|
 | **Shelf** | The selected game large, the next ones queued after it (without names) with their reflection; under it the drive, version, DLC, size, play time and anything that needs attention |
 | **Grid** | Five covers a row, names on up to two lines, a badge on games whose drive is unplugged or whose update is missing or on another drive |
-| **Covers** | GameTDB's front covers in rows, the selected game's name under them |
+| **Covers** | The front covers in rows (from the drive, put there by the Desktop Manager, or GameTDB's), the selected game's name under them |
 | **Cases** | Cover Flow: the selected case facing you, the others turned away on both sides, all with their reflection (GameTDB's cases, else covers, else icons); its name and details under it |
 | **Shelves** | One shelf per subfolder of `usbloadernx/games/` (the root as Games, installs as Installed), or per GameTDB genre (Settings), the games' spines side by side and the selected one's cover |
 | **List** | One row per game: icon, name, drive, version, size and play time |
@@ -33,7 +33,7 @@ Open it from the homebrew menu (the Album).
 | Left / Right | Pick a game (Up / Down too on the grid and covers; on the shelves, Up / Down change shelf) |
 | A | Shelf and cases: launch the game. Other views: open its details |
 | Down | Shelf: move to the Launch and Details buttons (Up or B goes back) |
-| L / R | Previous or next view (covers, cases and shelves while Covers from GameTDB is on; a theme can offer fewer) |
+| L / R | Previous or next view (a theme can offer fewer); without art, covers and cases use the games' icons |
 | Y | USB drives and statistics; in a game's details, add to or remove from favorites |
 | ZR | Which games show: all, continue playing (the last six played), favorites, each drive, XCI / XCZ, NSP / NSZ, installed, hidden from HOME; in a game's details, turn its cover over |
 | Touch | Tap a game to pick it, tap the picked one to launch it or open its details; swipe to move through the games |
@@ -45,14 +45,16 @@ Open it from the homebrew menu (the Album).
 
 Favorites come first in every order. A game hidden from HOME, or every game while "Show USB games on the HOME Menu" is off, can still be launched here: it shows on HOME while it runs and leaves again once it is closed.
 
-When a game was already played with an update that is no longer on its drive, the console asks for that version: the Manager says so before launching instead of letting HOME offer a download.
+When a game was already played with an update that is no longer on its drive, the console asks for that version: the Manager says so before launching instead of letting HOME offer a download. Right after a drive comes in, while its update is being registered, it does not say so yet.
+
+The library opens before every icon is ready: icons load as their games are drawn (from the SD card's copy, else the drive), and a game whose content did not change since the last load is not read again (coming back from Settings or a drive plugged in reads only what is new). `usbloadernx/logs/manager.log` has how long each load took.
 
 ## Settings
 
 | Section | Option | Kept in |
 |---|---|---|
 | HOME Menu | Show USB games on the HOME Menu | the module's `config.ini` |
-| HOME Menu | Hide games while their drive is unplugged | the module's `config.ini` |
+| HOME Menu | Hide games while their drive is unplugged: not at all, on HOME only, in the Manager only, or both | HOME: the module's `config.ini` (`hide_when_removed`); Manager: `manager.ini` (`hide_removed_games`) |
 | HOME Menu | Homebrew access to each USB drive's `usbloadernx/usb/` (read-only, at `sdmc:/usbloadernx/usb/<volume serial>/`); needs USB Loader NX 1.1 | the module's `config.ini` |
 | HOME Menu | USB badge on icons (HOME shows the change as soon as it comes to the front) | the module's `config.ini` |
 | HOME Menu | Notifications (Ultrahand) | the module's `config.ini` |
@@ -60,10 +62,14 @@ When a game was already played with an update that is no longer on its drive, th
 | Manager | Sound effects | `manager.ini` |
 | Manager | Theme, picked from a list with a large preview, its author, version and what it changes | `manager.ini` |
 | Manager | Theme music, and its volume (0 to 100 %) | `manager.ini` |
-| Manager | Game backdrop: the selected game's cover or icon, blurred, behind the home screen | `manager.ini` (`game_backdrop`) |
 | Manager | Shelves by folder or by GameTDB genre | `manager.ini` (`shelves_by_genre`) |
 | Manager | Covers from GameTDB: covers, cases, opened covers and game cards downloaded from `art.gametdb.com` for the games on the drives (off by default) | `manager.ini` (`gametdb_art`) |
+| Manager | Debug mode: more detail in `usbloadernx/logs/usbloadernx.log`; Atmosphère reads it at boot, so a restart is offered (now or later) | `[usbloadernx] debug` in the boot option's `system_settings.ini` (as **Turn on and restart** finds it) |
 | Manager | Game art: a window with how many games have a cover, the ones without and why (not on GameTDB, GameTDB has no cover, no internet, the download failed), **Download what is missing** and **Delete the art** | — |
+
+### Art on the drive
+
+The [Desktop Manager](../desktop-manager/README.md) writes each game's covers, cases, opened covers and game cards to `usbloadernx/arts/` on the drive when it sends the game (FORMATS.md). The Manager shows them through the module (USB Loader NX 1.4 or newer), a little at a time as they are drawn, before its own cache and with no network or setting needed; the art window counts them, and GameTDB is not asked for what the drive already has.
 
 ### Covers from GameTDB
 
@@ -75,11 +81,12 @@ Everything the Manager writes is under `sdmc:/usbloadernx/`, next to the module'
 
 | File | What it holds |
 |---|---|
-| `manager.ini` | `sounds`, `sort`, `view`, `theme`, `music`, `music_volume`, `game_backdrop`, `shelves_by_genre` and `gametdb_art` under `[manager]` |
+| `manager.ini` | `sounds`, `sort`, `view`, `theme`, `music`, `music_volume`, `hide_removed_games`, `shelves_by_genre` and `gametdb_art` under `[manager]` |
 | `data/favorites.ini` | `<application id> = 1` under `[favorites]` |
 | `data/gametdb.ini` | The player's own GameTDB matches, read only |
 | `cache/icons/` | The games' own icons (without the HOME badge), kept for when their drive is unplugged |
-| `cache/art/` | GameTDB's art, `cover/`, `box/`, `spread/` and `cart/` with `<application id>.jpg/png`, and `state.ini`: each game's GameTDB code and what GameTDB did not have (asked again after a week) |
+| `cache/art/` | GameTDB's art, `cover/`, `box/`, `spread/` and `cart/` with `<application id>.jpg/png`, and `state.ini`: each game's GameTDB code and what GameTDB did not have (asked again after a week); art the drive has is not downloaded |
+| `logs/manager.log` | How long each library load took (`library: <games>, <read again>, <ms>`), started again when it opens |
 | `themes/<name>/` | Installed themes, see [themes/README.md](themes/README.md) |
 
 On start, the Manager checks the system before showing the library:
