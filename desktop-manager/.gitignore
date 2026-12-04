@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Yarn 4 (Berry): only what a project may keep in .yarn/
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+.pnp.*
+
+# Build output
+dist/
+dist-ssr/
+target/
+src-tauri/target/
+src-tauri/gen/
+*.tsbuildinfo
+.vite/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local files
+*.local
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

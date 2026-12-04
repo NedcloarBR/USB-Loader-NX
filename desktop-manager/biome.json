@@ -1,0 +1,14 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.5.13/schema.json",
+	"extends": ["@nedcloarbr/biome-config/react"],
+	"files": {
+		"includes": [
+			"**",
+			"!dist",
+			"!src-tauri",
+			"!crates",
+			"!target",
+			"!node_modules"
+		]
+	}
+}

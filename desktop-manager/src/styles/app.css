@@ -1,0 +1,1988 @@
+/* N-D-B palette, the same as the console Manager and the project icon: grays with the green #00C26F. */
+:root {
+	--ground: #1e1f22;
+	--panel: #2b2d31;
+	--raised: #35373c;
+	--line: #3f4147;
+	--text: #dbdee1;
+	--muted: #949ba4;
+	--accent: #00c26f;
+	--accent-soft: rgb(0 194 111 / 14%);
+	--accent-ink: #062b1a;
+	--warn: #f0b232;
+	--warn-soft: rgb(240 178 50 / 12%);
+	--danger: #f23f43;
+	--cart: #dbdee1;
+	--radius-s: 6px;
+	--radius-m: 10px;
+	--icon-radius: 11%;
+	color-scheme: dark;
+	font-family: "Figtree Variable", system-ui, sans-serif;
+	font-size: 14px;
+	line-height: 1.45;
+	color: var(--text);
+	background: var(--ground);
+}
+
+* {
+	box-sizing: border-box;
+	/* Thin bars in the palette instead of the browser's wide light ones. */
+	scrollbar-width: thin;
+	scrollbar-color: var(--line) transparent;
+}
+
+*:hover {
+	scrollbar-color: var(--muted) transparent;
+}
+
+body {
+	margin: 0;
+	background: var(--ground);
+	/* A window, not a page: text is not selected by dragging over it, only in the fields. */
+	user-select: none;
+	-webkit-user-drag: none;
+	/* The window has a minimum size the layout fits in: the page itself never scrolls, only its lists. */
+	overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+p {
+	margin: 0;
+}
+
+button,
+input,
+select {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	cursor: pointer;
+}
+
+input,
+textarea {
+	user-select: text;
+}
+
+img,
+a {
+	-webkit-user-drag: none;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.muted {
+	color: var(--muted);
+}
+
+.mono {
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.02em;
+	font-size: 12px;
+}
+
+.ellipsis {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.error {
+	color: var(--danger);
+}
+
+select,
+input[type="search"] {
+	background: var(--ground);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-s);
+	padding: 6px 10px;
+}
+
+/* Window, as Wii Backup Manager: tabs (Files, the drive), the actions, the games, then the drive's space, the
+   transfer and the status bar */
+
+.shell {
+	display: grid;
+	grid-template-rows: auto auto auto 1fr auto auto auto;
+	height: 100vh;
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 8px 16px;
+	background: var(--panel);
+}
+
+.header-end {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.about-head {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.about-name {
+	display: grid;
+	gap: 2px;
+	font-size: 16px;
+}
+
+.about-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+}
+
+.about-section {
+	margin: 8px 0 0;
+	font-size: 13px;
+}
+
+.about-credits {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 13px;
+}
+
+.about-credits li {
+	display: grid;
+	gap: 2px;
+}
+
+.about-notes {
+	display: grid;
+	gap: 4px;
+	margin: 0;
+	padding-left: 18px;
+	font-size: 13px;
+}
+
+/* A link that opens in the browser: text in the accent color, no button chrome. */
+.link {
+	justify-self: start;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--accent);
+	font: inherit;
+	cursor: pointer;
+}
+
+.link:hover {
+	text-decoration: underline;
+}
+
+.tabs-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 6px;
+	padding: 6px 16px 0;
+	background: var(--panel);
+	border-bottom: 1px solid var(--line);
+}
+
+.tab {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	border: 1px solid transparent;
+	border-bottom: 0;
+	border-radius: var(--radius-m) var(--radius-m) 0 0;
+	background: none;
+	color: var(--muted);
+	font-weight: 600;
+}
+
+.tab[data-active="true"] {
+	background: var(--ground);
+	border-color: var(--line);
+	color: var(--text);
+	margin-bottom: -1px;
+	padding-bottom: 9px;
+}
+
+.tab-count {
+	min-width: 22px;
+	padding: 0 6px;
+	border-radius: 10px;
+	background: var(--raised);
+	color: var(--text);
+	font-size: 12px;
+	line-height: 20px;
+	text-align: center;
+}
+
+.action-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 16px;
+	border-bottom: 1px solid var(--line);
+}
+
+.danger {
+	padding: 6px 12px;
+	border: 1px solid var(--danger);
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--danger);
+}
+
+.danger:not(:disabled):hover {
+	background: rgb(242 63 67 / 12%);
+}
+
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-right: 14px;
+	font-weight: 700;
+	font-size: 15px;
+	white-space: nowrap;
+}
+
+.statusbar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 5px 16px;
+	font-size: 12px;
+	background: var(--panel);
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+}
+
+.statusbar .keys {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--warn);
+}
+
+.keys[data-ok="true"] .dot {
+	background: var(--accent);
+}
+
+.status-right {
+	margin-left: auto;
+	max-width: 50%;
+}
+
+/* Language */
+
+.language {
+	position: relative;
+}
+
+.language-current,
+.language-menu button {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 10px;
+	border-radius: var(--radius-s);
+	white-space: nowrap;
+}
+
+.language-current {
+	background: var(--ground);
+	border: 1px solid var(--line);
+}
+
+.flag {
+	flex: none;
+	border-radius: 2px;
+	box-shadow: 0 0 0 1px rgb(255 255 255 / 12%);
+}
+
+/* A small "v" drawn with two borders, in the color of the button's text. */
+.chevron {
+	display: inline-block;
+	flex: none;
+	width: 6px;
+	height: 6px;
+	margin-left: 2px;
+	border-right: 1.5px solid currentColor;
+	border-bottom: 1.5px solid currentColor;
+	opacity: 0.7;
+	transform: translateY(-2px) rotate(45deg);
+}
+
+.language-menu {
+	position: absolute;
+	right: 0;
+	top: calc(100% + 4px);
+	z-index: 10;
+	min-width: 100%;
+	list-style: none;
+	margin: 0;
+	padding: 4px;
+	background: var(--raised);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-m);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.language-menu button {
+	width: 100%;
+	background: none;
+	border: 0;
+}
+
+.language-menu button:hover {
+	background: var(--panel);
+}
+
+.language-menu button[data-active="true"] {
+	color: var(--accent);
+}
+
+/* Buttons */
+
+.primary,
+.ghost,
+.link {
+	border: 0;
+	border-radius: var(--radius-s);
+	white-space: nowrap;
+}
+
+.primary {
+	padding: 9px 16px;
+	font-weight: 600;
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+
+.ghost {
+	padding: 6px 12px;
+	background: transparent;
+	border: 1px solid var(--line);
+}
+
+.ghost:hover {
+	border-color: var(--accent);
+}
+
+.link {
+	padding: 0;
+	background: none;
+	color: var(--accent);
+}
+
+/* Library */
+
+.library {
+	display: flex;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.empty {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+}
+
+.empty-card {
+	max-width: 480px;
+	display: grid;
+	gap: 10px;
+	justify-items: start;
+}
+
+.empty-card h1 {
+	font-size: 22px;
+}
+
+.games {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.games-bar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 12px 16px 6px;
+}
+
+/* The search field only: the menus' checkboxes are inputs in this bar too. */
+.games-bar > input {
+	flex: 1;
+	max-width: 320px;
+}
+
+/* Every row has the same columns (one template), so they line up; the name takes what is left and is cut short. */
+.table {
+	flex: 1;
+	overflow-x: hidden;
+	overflow-y: auto;
+	padding: 0 10px 16px;
+}
+
+.row {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--columns, minmax(140px, 1fr));
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 6px 8px;
+	text-align: left;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: var(--radius-s);
+	font-variant-numeric: tabular-nums;
+}
+
+.row:nth-child(even):not(.head) {
+	background: rgb(255 255 255 / 2%);
+}
+
+.row.head {
+	position: sticky;
+	top: 0;
+	/* Above the rows' checkboxes (z-index 1), which scroll under it. */
+	z-index: 3;
+	padding-block: 8px 6px;
+	background: var(--ground);
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+}
+
+.head-cell {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--muted);
+	text-align: left;
+}
+
+.head-cell.numeric {
+	text-align: right;
+}
+
+.head-cell[data-sort] {
+	color: var(--text);
+}
+
+.head-cell[data-sort="asc"]::after {
+	content: " ▲";
+	font-size: 9px;
+}
+
+.head-cell[data-sort="desc"]::after {
+	content: " ▼";
+	font-size: 9px;
+}
+
+.row:not(.head):hover {
+	background: var(--panel);
+}
+
+.row[data-selected="true"] {
+	background: var(--accent-soft);
+	border-color: var(--accent);
+}
+
+.numeric {
+	text-align: right;
+}
+
+.game {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.game-text {
+	display: grid;
+	min-width: 0;
+}
+
+.game-text > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.game-name {
+	font-weight: 600;
+}
+
+.game-text .muted {
+	font-size: 12px;
+}
+
+.icon {
+	flex: none;
+	border-radius: var(--icon-radius);
+	background: var(--raised);
+	object-fit: cover;
+}
+
+.warn-dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-left: 8px;
+	border-radius: 50%;
+	background: var(--warn);
+	vertical-align: middle;
+}
+
+.formats {
+	display: flex;
+	gap: 4px;
+}
+
+/* Cart dumps read as a light cartridge label, eShop packages as the green outline of a download. */
+.format {
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	padding: 2px 7px;
+	border-radius: 4px;
+}
+
+.format[data-format="xci"],
+.format[data-format="xcz"] {
+	background: var(--cart);
+	color: var(--ground);
+}
+
+.format[data-format="nsp"],
+.format[data-format="nsz"] {
+	border: 1px solid var(--accent);
+	color: var(--accent);
+}
+
+/* Covers */
+
+.segmented {
+	display: flex;
+	margin: 0;
+	padding: 2px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-s);
+}
+
+.segmented button {
+	border: 0;
+	padding: 4px 10px;
+	border-radius: 4px;
+	background: none;
+	color: var(--muted);
+}
+
+.segmented button[data-active="true"] {
+	background: var(--raised);
+	color: var(--text);
+}
+
+.cover-grid {
+	--cover: 132px;
+	flex: 1;
+	overflow-y: auto;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(var(--cover), 1fr));
+	align-content: start;
+	gap: 18px 14px;
+	padding: 10px 16px 20px;
+}
+
+.cover-card {
+	display: grid;
+	gap: 6px;
+	padding: 6px;
+	text-align: center;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: var(--radius-m);
+}
+
+.cover-card:hover {
+	background: var(--panel);
+}
+
+.cover-card[data-selected="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+/* The Switch case's proportion (front cover 1166 x 1888); a game without a cover shows its icon on an empty case. */
+.cover-case {
+	position: relative;
+	display: grid;
+	place-items: center;
+	aspect-ratio: 1166 / 1888;
+	border-radius: 6px;
+	overflow: hidden;
+	background: linear-gradient(160deg, var(--raised), var(--panel));
+	box-shadow:
+		0 0 0 1px var(--line),
+		0 6px 14px rgb(0 0 0 / 30%);
+}
+
+.cover-case img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.cover-case img.cover-icon {
+	width: 70%;
+	height: auto;
+	border-radius: var(--icon-radius);
+}
+
+.cover-case .warn-dot {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	margin: 0;
+}
+
+.cover-name {
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.3;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.cover-grid[data-size="s"] {
+	--cover: 96px;
+}
+
+.cover-grid[data-size="l"] {
+	--cover: 184px;
+}
+
+/* Menus of the list: filters, columns, display */
+
+.menu {
+	position: relative;
+}
+
+.menu > .ghost,
+.menu > .primary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.badge {
+	min-width: 18px;
+	padding: 0 5px;
+	border-radius: 9px;
+	background: var(--accent);
+	color: var(--accent-ink);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 18px;
+}
+
+.menu-panel {
+	position: absolute;
+	left: 0;
+	top: calc(100% + 4px);
+	z-index: 10;
+	min-width: 220px;
+	display: grid;
+	gap: 8px;
+	padding: 12px;
+	background: var(--raised);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-m);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.menu-panel h4 {
+	margin: 4px 0 0;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--muted);
+}
+
+.check {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+}
+
+.check input {
+	flex: none;
+	margin: 0;
+	accent-color: var(--accent);
+}
+
+.check-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+
+.count {
+	margin-left: auto;
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+/* Side panel: the game chosen, then the drive */
+
+.side {
+	width: 300px;
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	background: var(--panel);
+	border-left: 1px solid var(--line);
+	overflow-y: auto;
+}
+
+.side-hint {
+	flex: 1;
+	padding: 24px 18px;
+}
+
+.details {
+	flex: 1;
+	padding: 18px;
+	display: grid;
+	align-content: start;
+	gap: 16px;
+}
+
+.art {
+	display: grid;
+	gap: 8px;
+}
+
+.art-view {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 280px;
+	border-radius: var(--radius-m);
+	background: var(--ground);
+	overflow: hidden;
+}
+
+/* The picture fills the view and keeps its proportion: the same size on the first frame and after. */
+.art-view > img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+/* A part of the spread (back or spine), drawn as a background at the view's height. */
+.spread-part {
+	display: block;
+	height: 100%;
+	max-width: 100%;
+	background-repeat: no-repeat;
+}
+
+.measure {
+	visibility: hidden;
+}
+
+.tabs {
+	display: flex;
+	gap: 4px;
+}
+
+.tabs button {
+	flex: 1;
+	padding: 5px 0;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.tabs button[aria-selected="true"] {
+	color: var(--text);
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.facts {
+	margin: 0;
+	display: grid;
+	gap: 6px;
+	padding: 12px;
+	border-radius: var(--radius-s);
+	background: var(--raised);
+	font-size: 13px;
+}
+
+.facts div {
+	display: grid;
+	grid-template-columns: 100px 1fr;
+	gap: 8px;
+}
+
+.facts dt {
+	color: var(--muted);
+}
+
+.facts dd {
+	margin: 0;
+}
+
+.credit {
+	font-size: 11px;
+}
+
+.details header {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 12px;
+	align-items: start;
+}
+
+.details h2 {
+	font-size: 17px;
+	line-height: 1.25;
+}
+
+.details h3 {
+	font-size: 12px;
+	color: var(--muted);
+	font-weight: 600;
+}
+
+.close {
+	border: 0;
+	background: none;
+	font-size: 20px;
+	line-height: 1;
+	color: var(--muted);
+}
+
+.warnings {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 6px;
+}
+
+.warnings li {
+	display: grid;
+	padding: 8px 10px;
+	border-radius: var(--radius-s);
+	background: var(--warn-soft);
+	color: var(--warn);
+	font-size: 13px;
+}
+
+.warnings .muted {
+	font-size: 12px;
+}
+
+.releases {
+	margin: 0;
+	display: grid;
+	gap: 8px;
+}
+
+.releases div {
+	display: grid;
+	grid-template-columns: 70px 1fr;
+}
+
+.releases dt {
+	color: var(--muted);
+}
+
+.releases dd {
+	margin: 0;
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.files {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 8px;
+}
+
+.files li {
+	display: grid;
+	gap: 2px;
+	padding: 8px 10px;
+	border-radius: var(--radius-s);
+	background: var(--raised);
+	font-size: 13px;
+}
+
+.files .muted,
+.files .error {
+	font-size: 12px;
+}
+
+button:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.tag {
+	font-size: 11px;
+	font-weight: 600;
+	padding: 1px 6px;
+	border-radius: 4px;
+	background: var(--ground);
+	color: var(--muted);
+}
+
+.meter {
+	display: block;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--ground);
+	overflow: hidden;
+}
+
+.meter > span {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	transition: width 0.3s ease;
+}
+
+.meter.wide {
+	width: 100%;
+	margin: 16px 0 10px;
+}
+
+/* The 3D box is a picture with its own shadow and transparent corners: no case behind it. */
+.cover-case[data-box="true"] {
+	aspect-ratio: auto;
+	background: none;
+	box-shadow: none;
+	overflow: visible;
+}
+
+.cover-case[data-box="true"] img {
+	height: auto;
+	object-fit: contain;
+}
+
+/* The whole row (or cover) picks the game for the side panel; its checkbox sits above that. */
+.row-hit {
+	position: absolute;
+	inset: 0;
+	border: 0;
+	background: none;
+	border-radius: inherit;
+}
+
+.row-check {
+	position: relative;
+	z-index: 1;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: var(--accent);
+	cursor: pointer;
+}
+
+.row > .game,
+.row > .cell {
+	position: relative;
+	pointer-events: none;
+	min-width: 0;
+}
+
+.row[data-checked="true"] {
+	background: rgb(0 194 111 / 6%);
+}
+
+.cover-card {
+	position: relative;
+}
+
+.cover-card > .row-check {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	z-index: 2;
+}
+
+.cover-card > .cover-case,
+.cover-card > .cover-name {
+	pointer-events: none;
+}
+
+.cover-card[data-checked="true"] .cover-case {
+	box-shadow:
+		0 0 0 2px var(--accent),
+		0 6px 14px rgb(0 0 0 / 30%);
+}
+
+.menu-item {
+	display: block;
+	width: 100%;
+	padding: 6px 10px;
+	border: 0;
+	border-radius: var(--radius-s);
+	background: none;
+	text-align: left;
+	white-space: nowrap;
+}
+
+.menu-item:hover {
+	background: var(--panel);
+}
+
+.menu-panel.wide {
+	width: 420px;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.source {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 4px 4px 4px 10px;
+}
+
+/* The name on top and the folder it is in under it, each cut with "…" inside the menu. */
+.source-text {
+	flex: 1;
+	min-width: 0;
+	display: grid;
+}
+
+.source-name {
+	font-size: 13px;
+	color: var(--text);
+}
+
+.source-path {
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.tabs-row > .ghost {
+	margin: 0 0 8px auto;
+}
+
+/* Bottom: the drive's space, the transfer */
+
+.drive-bar {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 8px 16px;
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+	font-size: 13px;
+}
+
+.drive-bar-name {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+
+.drive-bar .meter {
+	flex: 1;
+	max-width: 360px;
+	height: 8px;
+}
+
+.drive-bar-numbers {
+	white-space: nowrap;
+}
+
+/* Dialogs */
+
+.dialog {
+	width: 620px;
+	max-width: calc(100vw - 48px);
+	max-height: calc(100vh - 80px);
+	padding: 20px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-m);
+	background: var(--panel);
+	color: var(--text);
+	box-shadow: 0 16px 48px rgb(0 0 0 / 50%);
+}
+
+.dialog::backdrop {
+	background: rgb(0 0 0 / 55%);
+}
+
+.dialog-head {
+	display: grid;
+	gap: 4px;
+	margin-bottom: 14px;
+}
+
+.dialog h2 {
+	font-size: 18px;
+}
+
+.dialog-head .muted {
+	font-size: 13px;
+}
+
+.dialog-fixed {
+	display: grid;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.notice-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px;
+	border-radius: var(--radius-s);
+	font-size: 13px;
+	cursor: help;
+}
+
+.notice-line[data-kind="warn"] {
+	background: var(--warn-soft);
+	color: var(--warn);
+}
+
+.notice-line[data-kind="info"] {
+	--notice-icon: var(--accent);
+	background: var(--raised);
+	color: var(--text);
+}
+
+.notice-icon {
+	color: var(--notice-icon, currentColor);
+}
+
+.dialog-body {
+	display: grid;
+	gap: 8px;
+	/* Room for focus rings and shadows at the edges of what scrolls. */
+	padding: 2px 4px 2px 2px;
+	max-height: 55vh;
+	overflow-y: auto;
+}
+
+.dialog-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.file-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 4px;
+	font-size: 13px;
+}
+
+.file-list li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 6px 10px;
+	border-radius: var(--radius-s);
+	background: var(--raised);
+}
+
+.output-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 12px;
+	border-radius: var(--radius-s);
+	background: var(--raised);
+	color: var(--accent);
+}
+
+.output-text {
+	display: grid;
+	min-width: 0;
+	color: var(--text);
+}
+
+.output-text .muted {
+	font-size: 12px;
+}
+
+.drive-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px;
+	border-radius: var(--radius-s);
+	background: var(--raised);
+}
+
+.drive-card-text {
+	flex: 1;
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+}
+
+.drive-card-text .muted {
+	font-size: 12px;
+}
+
+.drive-card-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.space {
+	display: grid;
+	gap: 6px;
+}
+
+.space-bar {
+	display: flex;
+	height: 10px;
+	border-radius: 5px;
+	background: var(--ground);
+	overflow: hidden;
+}
+
+.space-bar .used,
+.space-legend .used {
+	background: var(--muted);
+}
+
+.space-bar .incoming,
+.space-legend .incoming {
+	background: var(--accent);
+}
+
+/* Compressing: the size that comes in is at most this, so it is striped. */
+.space-bar .incoming[data-estimate="true"],
+.space-legend .incoming[data-estimate="true"] {
+	background: repeating-linear-gradient(
+		-45deg,
+		var(--accent) 0 4px,
+		rgb(0 194 111 / 35%) 4px 8px
+	);
+}
+
+.space-legend .free {
+	background: var(--ground);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.space-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.space-legend span {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.space-legend i {
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
+}
+
+.switch-option {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+
+.switch-option > span {
+	display: grid;
+	gap: 2px;
+}
+
+.switch-option .muted {
+	font-size: 12px;
+}
+
+.switch-option input {
+	appearance: none;
+	flex: none;
+	position: relative;
+	width: 38px;
+	height: 22px;
+	margin: 0;
+	border-radius: 11px;
+	background: var(--ground);
+	border: 1px solid var(--line);
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.switch-option input::after {
+	content: "";
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: var(--muted);
+	transition: transform 0.15s ease;
+}
+
+.switch-option input:checked {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+.switch-option input:checked::after {
+	background: var(--accent-ink);
+	transform: translateX(16px);
+}
+
+.group-size {
+	margin-left: auto;
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.notice-box {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 12px;
+	border-radius: var(--radius-s);
+	background: var(--warn-soft);
+	color: var(--warn);
+	font-size: 13px;
+}
+
+.notice-box svg {
+	flex: none;
+	margin-top: 1px;
+}
+
+.notice-box > .notice-body {
+	display: grid;
+	gap: 2px;
+}
+
+.notice-text {
+	color: var(--text);
+	opacity: 0.85;
+}
+
+.solid-tag {
+	padding: 1px 7px;
+	border-radius: 4px;
+	background: var(--warn-soft);
+	color: var(--warn);
+	font-size: 11px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.convert-groups {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 8px;
+}
+
+.convert-groups > li {
+	padding: 10px 12px;
+	border-radius: var(--radius-s);
+	background: var(--raised);
+	display: grid;
+	gap: 6px;
+}
+
+.convert-game {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.convert-file {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding-left: 42px;
+	font-size: 13px;
+}
+
+/* The role (Jogo, Update, DLC) in a column of its own width, so the formats line up from row to row. */
+.convert-file > :first-child {
+	flex: none;
+	width: 64px;
+}
+
+.format-change {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.format-change .arrow {
+	color: var(--muted);
+}
+
+.savings-hero {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: baseline;
+	gap: 4px 12px;
+	padding: 14px 16px;
+	border-radius: var(--radius-m);
+	background: var(--accent-soft);
+}
+
+.savings-hero strong {
+	font-size: 28px;
+	line-height: 1.1;
+	color: var(--accent);
+}
+
+.savings-bars {
+	grid-column: 1 / -1;
+	display: grid;
+	gap: 4px;
+	margin-top: 6px;
+}
+
+.savings-bar {
+	display: block;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--ground);
+	overflow: hidden;
+}
+
+.savings-bar > span {
+	display: block;
+	height: 100%;
+	background: var(--muted);
+}
+
+.savings-bar.after > span {
+	background: var(--accent);
+}
+
+.savings-hero .muted {
+	grid-column: 1 / -1;
+	font-size: 12px;
+}
+
+.savings-why {
+	grid-column: 1 / -1;
+	margin-top: 4px;
+	font-size: 12px;
+	color: var(--text);
+}
+
+.convert-file .sizes {
+	margin-left: auto;
+	text-align: right;
+	white-space: nowrap;
+}
+
+.saving {
+	min-width: 64px;
+	padding: 1px 8px;
+	border-radius: 10px;
+	font-size: 12px;
+	font-weight: 600;
+	text-align: center;
+	background: var(--ground);
+	color: var(--muted);
+}
+
+.saving[data-gain="true"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.saving[data-grew="true"] {
+	background: var(--warn-soft);
+	color: var(--warn);
+}
+
+.convert-skipped summary {
+	cursor: pointer;
+	margin-bottom: 6px;
+}
+
+.file-list .convert-item {
+	display: grid;
+	gap: 2px;
+}
+
+.file-list.errors li {
+	display: grid;
+	background: rgb(242 63 67 / 10%);
+}
+
+.file-list.errors span {
+	color: var(--danger);
+}
+
+.tab-drive {
+	padding: 0 6px;
+	border-radius: 4px;
+	background: var(--raised);
+	color: var(--accent);
+	font-weight: 700;
+}
+
+.tab {
+	max-width: 260px;
+}
+
+.drive-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.drive-chip {
+	padding: 1px 6px;
+	border-radius: 4px;
+	font-size: 11px;
+	font-weight: 700;
+	background: var(--warn-soft);
+	color: var(--warn);
+}
+
+.drive-chip[data-same="true"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.drive-chip[data-state="queued"] {
+	background: transparent;
+	color: var(--muted);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.drive-chip[data-state="copying"] {
+	background: transparent;
+	color: var(--accent);
+	box-shadow: inset 0 0 0 1px var(--accent);
+	font-variant-numeric: tabular-nums;
+}
+
+.drive-option,
+.convert-option {
+	display: grid;
+	gap: 2px;
+}
+
+.drive-option {
+	grid-template-columns: auto 1fr auto;
+	align-items: center;
+	gap: 10px;
+}
+
+.convert-option .muted {
+	font-size: 12px;
+	white-space: normal;
+}
+
+.menu-item:disabled {
+	opacity: 0.45;
+}
+
+.output-folder {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+	min-width: 0;
+	max-width: 420px;
+	font-size: 13px;
+}
+
+.drive-bar {
+	flex-wrap: wrap;
+}
+
+.drive-space-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	flex: 1;
+}
+
+.icon-wrap {
+	position: relative;
+	flex: none;
+	display: flex;
+}
+
+.warn-badge {
+	position: absolute;
+	top: -3px;
+	right: -3px;
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	background: var(--warn);
+	box-shadow: 0 0 0 2px var(--ground);
+}
+
+.copies {
+	flex: none;
+	padding: 1px 7px;
+	border-radius: 10px;
+	background: var(--raised);
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.drive-card .tab-drive {
+	font-size: 18px;
+	padding: 6px 10px;
+	background: var(--ground);
+}
+
+/* The job queue at the bottom */
+
+.job-bar {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) minmax(220px, 300px) auto;
+	align-items: center;
+	gap: 14px;
+	padding: 10px 16px;
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+	font-size: 13px;
+}
+
+.job-bar > .icon.placeholder {
+	width: 40px;
+	height: 40px;
+}
+
+.job-what,
+.job-queue {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+}
+
+.job-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.job-file {
+	display: grid;
+	grid-template-columns: auto 1fr auto;
+	align-items: center;
+	gap: 10px;
+	font-size: 12px;
+}
+
+.job-queue {
+	font-size: 12px;
+}
+
+.step-times {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.step-time {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 6px 10px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-s);
+	font-size: 12px;
+}
+
+.step-time-value {
+	font-variant-numeric: tabular-nums;
+}
+
+.job-queue-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+/* The stopwatch: digits of one width, so it does not jiggle as it counts. */
+.job-clock {
+	font-variant-numeric: tabular-nums;
+	color: var(--text);
+}
+
+/* Busy with no measure (the drive taking the data): the bar runs instead of standing still. */
+.meter[data-busy="true"] > span {
+	background: repeating-linear-gradient(
+		-45deg,
+		var(--accent) 0 8px,
+		rgb(0 194 111 / 40%) 8px 16px
+	);
+	background-size: 22px 22px;
+	animation: busy 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.meter[data-busy="true"] > span {
+		animation: none;
+	}
+}
+
+@keyframes busy {
+	to {
+		background-position: 22px 0;
+	}
+}
+
+.meter.thin {
+	height: 4px;
+}
+
+.solid-tag[data-fixed="true"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.solid-tag + .format,
+.solid-tag + .format-change {
+	margin-left: 8px;
+}
+
+.cancel-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px;
+	border-radius: var(--radius-s);
+	background: var(--warn-soft);
+}
+
+.cancel-card > .notice-body {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+
+.cancel-card .muted {
+	font-size: 12px;
+}
+
+.cancel-facts {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+
+.cancel-fact {
+	display: grid;
+	gap: 2px;
+	padding: 10px 12px;
+	border-radius: var(--radius-s);
+	background: var(--raised);
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.cancel-facts strong {
+	font-size: 22px;
+	color: var(--text);
+}
+
+.cancel-fact[data-kind="done"] strong {
+	color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.meter > span {
+		transition: none;
+	}
+}
+
+/* Bigger after the conversion: a solid NSZ/XCZ made in block mode, for the console. */
+.savings-hero[data-grew="true"] {
+	background: var(--warn-soft);
+}
+
+.savings-hero[data-grew="true"] strong {
+	color: var(--warn);
+}
+
+.savings-hero[data-grew="true"] .savings-bar.after > span {
+	background: var(--warn);
+}
+
+/* Filters: sections one under the other, Update and DLC side by side */
+
+.filters-panel {
+	width: 340px;
+	gap: 14px;
+	padding: 14px;
+}
+
+.filters-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.filters-head .link {
+	font-size: 12px;
+}
+
+.filters-section {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+}
+
+.filters-section h4 {
+	margin: 0;
+}
+
+.filters-pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
+}
+
+.filters-pair .segmented {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+}
+
+.filters-pair .segmented button {
+	padding-inline: 4px;
+}
+
+.toggle-chips {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 6px;
+}
+
+.toggle-chip {
+	padding: 5px 0;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-s);
+	background: none;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.toggle-chip[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.drive-check {
+	min-width: 0;
+	padding: 4px 0;
+}
+
+.tab-drive.small {
+	flex: none;
+	font-size: 12px;
+}
+
+.filters-hint {
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.filters-section select {
+	width: 100%;
+}
+
+.filters-foot {
+	padding-top: 10px;
+	border-top: 1px solid var(--line);
+}
