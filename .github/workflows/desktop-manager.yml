@@ -1,0 +1,152 @@
+name: Desktop Manager
+
+# The Desktop Manager (desktop-manager/): lint and tests, then the app built for every system. On a push or pull request
+# the packages are artifacts kept for a week; the Release workflow calls this one and puts them in the console's
+# release, with the names its notes link to (scripts/release-notes.sh).
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'desktop-manager/**'
+      - '.github/workflows/desktop-manager.yml'
+      - '!**/*.md'
+  pull_request:
+    paths:
+      - 'desktop-manager/**'
+      - '.github/workflows/desktop-manager.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: The release's version (v1.4.0 or 1.4.0); the app is built with it, whatever Cargo.toml and package.json say
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: desktop-manager
+
+env:
+  # Tauri's build needs on Linux; 22.04 (glibc 2.35) so the .deb and the AppImage also run on older distributions.
+  LINUX_DEPS: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev build-essential file
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-manager
+
+      - name: Tauri's system libraries
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+
+      - name: Install
+        run: corepack enable && yarn install --immutable
+
+      - name: Lint and types
+        run: yarn biome ci . && yarn tsc --noEmit
+
+      - name: Build the page (the app embeds it)
+        run: yarn vite build
+
+      - name: Clippy and tests
+        run: cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Installers (NSIS .exe and .msi) and the portable .exe, with WebView2's loader and the C runtime inside.
+          - os: windows-latest
+            name: windows
+            args: --bundles nsis,msi
+            bundle: target/release/bundle
+          - os: ubuntu-22.04
+            name: linux
+            args: --bundles deb,appimage
+            bundle: target/release/bundle
+          # One app for Intel and Apple silicon.
+          - os: macos-latest
+            name: macos
+            args: --target universal-apple-darwin --bundles dmg
+            bundle: target/universal-apple-darwin/release/bundle
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-manager
+          key: ${{ matrix.name }}
+
+      - name: Tauri's system libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+
+      - name: Install
+        run: corepack enable && yarn install --immutable
+
+      - name: Version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${VERSION#v}"
+          sed -i.bak "/^\[workspace.package\]/,/^\[/s/^version = .*/version = \"$VERSION\"/" Cargo.toml && rm Cargo.toml.bak
+          npm pkg set version="$VERSION"
+
+      - name: Build
+        run: yarn tauri build ${{ matrix.args }}
+
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p ../dist
+          bundle="${{ matrix.bundle }}"
+          name="usb-loader-nx-desktop-manager-$(node -p 'require("./package.json").version')"
+          case "${{ matrix.name }}" in
+            windows)
+              cp target/release/usb-loader-nx-desktop-manager.exe "../dist/$name-windows-x64-portable.exe"
+              cp "$bundle"/nsis/*.exe "../dist/$name-windows-x64-setup.exe"
+              cp "$bundle"/msi/*.msi "../dist/$name-windows-x64.msi"
+              ;;
+            linux)
+              cp "$bundle"/deb/*.deb "../dist/$name-linux-amd64.deb"
+              cp "$bundle"/appimage/*.AppImage "../dist/$name-linux-amd64.AppImage"
+              ;;
+            macos) cp "$bundle"/dmg/*.dmg "../dist/$name-macos-universal.dmg" ;;
+          esac
+          ls -la ../dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-manager-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

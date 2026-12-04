@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Writes the release notes and CHANGELOG.md of a version: scripts/release-notes.sh <tag> <zip name> <output folder>
-#   notes.md       the README's header, a summary (Atmosphère, tested firmware, download, install), the changes since the
-#                  previous release (git-cliff, cliff.toml) and the contributors
+#   notes.md       the README's header, a summary (Atmosphère, firmware, install), the downloads (the console's
+#                  zip and the Desktop Manager for each system), the changes since the previous release (git-cliff,
+#                  cliff.toml: console and Desktop Manager) and the contributors
 #   CHANGELOG.md   the README's header and every release
 # Works before the tag exists (scripts/release.sh) and after it was pushed (the Release workflow). With GITHUB_TOKEN set,
 # authors show as GitHub users and pull requests are linked.
@@ -24,7 +25,7 @@ else
 fi
 
 FORK_SHA="$(git ls-tree HEAD atmosphere | awk '{print $3}')"
-TESTED="$(grep -o 'tested%20on-[0-9.%A-F]*' README.md | head -n1 | cut -d- -f2 | sed 's/%20%7C%20/, /g')"
+FIRMWARE="$(grep -o 'badge/firmware-[0-9.]*' README.md | head -n1 | cut -d- -f2)"
 
 # The README's header (icon, title, badges, links): with links into the README for CHANGELOG.md, and with full GitHub
 # addresses of the tagged files for the notes, since the release page resolves no relative path.
@@ -69,9 +70,25 @@ print(", ".join(seen))')"
     echo "| | |"
     echo "|---|---|"
     echo "| **Atmosphère** | $(cat ATMOSPHERE_VERSION) (fork [\`${FORK_SHA:0:9}\`](https://github.com/NedcloarBR/USB-Loader-NX/commit/$FORK_SHA)) |"
-    [[ -n "$TESTED" ]] && echo "| **Tested on** | Firmware $TESTED |"
-    echo "| **Download** | \`$ZIP_NAME\` below |"
+    [[ -n "$FIRMWARE" ]] && echo "| **Firmware** | $FIRMWARE |"
     echo "| **Install** | Unzip, copy \`SD\` to the SD card and \`USB\` to the USB drive; the \`README.md\` inside has the details |"
+    echo
+    # The Desktop Manager's files are built by the Release workflow with these names (.github/workflows/desktop-manager.yml).
+    base="https://github.com/NedcloarBR/USB-Loader-NX/releases/download/$TAG"
+    manager="usb-loader-nx-desktop-manager-${TAG#v}"
+    link() { echo "[\`$1\`]($base/$1)"; }
+    echo "### ⬇️ Downloads"
+    echo
+    echo "| For | File |"
+    echo "|---|---|"
+    echo "| 🎮 **Console** (SD card and USB drive) | $(link "$ZIP_NAME") |"
+    echo "| 🖥️ **Desktop Manager**, Windows, no install | $(link "$manager-windows-x64-portable.exe") |"
+    echo "| 🖥️ **Desktop Manager**, Windows installer | $(link "$manager-windows-x64-setup.exe") or $(link "$manager-windows-x64.msi") |"
+    echo "| 🖥️ **Desktop Manager**, Debian and Ubuntu | $(link "$manager-linux-amd64.deb") |"
+    echo "| 🖥️ **Desktop Manager**, other Linux | $(link "$manager-linux-amd64.AppImage") |"
+    echo "| 🖥️ **Desktop Manager**, macOS (Intel and Apple silicon) | $(link "$manager-macos-universal.dmg") |"
+    echo
+    echo "The Desktop Manager lists your dumps, sends them to the console's drive (with their covers) and converts them; it needs your \`prod.keys\`. It is not signed yet: Windows asks to confirm on the first run (*More info → Run anyway*), and macOS opens it with right-click → *Open*."
     echo
     # The release page already shows the version: the notes start at the first group.
     git-cliff "${RANGE[@]}" --strip header 2>/dev/null | python3 -c 'import sys; text = sys.stdin.read().strip(); print(text[text.index("###"):] if "###" in text else text)'
