@@ -1627,11 +1627,76 @@ namespace ui {
         namespace cmp = components;
         constexpr double Pad = 40, CardGap = 12;
         /* Name and space; a row of tags; the usage bar once the free space is known; the warning when almost full. */
-        const auto card_height = [](const usbl::DriveStatus &drive) {
-            return (drive.free_space != 0 ? 124.0 : 96.0) + (DriveUsage(drive) >= 0.9 ? 28.0 : 0.0);
-        };
         usbl::ConfigValue homebrew_access = {};
         const bool show_homebrew_path = R_SUCCEEDED(usbl::GetConfigValue(&homebrew_access, usbl::ConfigKey::HomebrewAccess)) && homebrew_access.enabled;
+
+        /* One tag per fact, in place of a sentence, on two lines: how the drive is set up (partitions, file system, */
+        /* where homebrew read it), then what is on it. */
+        struct Tag {
+            std::string text;
+            pu::ui::Color fill;
+            pu::ui::Color ink;
+        };
+        struct DriveTags {
+            std::vector<Tag> setup;
+            std::vector<Tag> contents;
+        };
+        const auto tags_of = [show_homebrew_path](const usbl::DriveStatus &drive) {
+            DriveTags tags;
+            const auto fact  = [](std::vector<Tag> &row, std::string text) { row.push_back({ std::move(text), color::Ground, color::TextSoft }); };
+            const auto alert = [](std::vector<Tag> &row, std::string text) { row.push_back({ std::move(text), color::AlertSurface, color::AlertText }); };
+            const bool mounted = drive.state == usbl::DriveState::Ready || drive.state == usbl::DriveState::NoGamesFolder;
+            if (mounted) {
+                /* Protocol 1.4; Unknown from an older module, None when the drive has no partition table. */
+                if (drive.partition_style == static_cast<u8>(usbl::PartitionStyle::Mbr)) {
+                    fact(tags.setup, "MBR");
+                } else if (drive.partition_style == static_cast<u8>(usbl::PartitionStyle::Gpt)) {
+                    fact(tags.setup, "GPT");
+                }
+                fact(tags.setup, drive.is_exfat ? "exFAT" : "FAT32");
+            }
+            /* Protocol 1.1; 0 from an older module, and only while homebrew_access is on. */
+            if (drive.volume_serial != 0 && drive.state != usbl::DriveState::Reading && show_homebrew_path) {
+                char path[40];
+                std::snprintf(path, sizeof(path), "/usbloadernx/usb/%04X-%04X", static_cast<unsigned>(drive.volume_serial >> 16), static_cast<unsigned>(drive.volume_serial & 0xFFFF));
+                tags.setup.push_back({ strings::Format(Id::DriveHomebrewPath, { { "PATH", path } }), color::Ground, color::Info });
+            }
+            switch (drive.state) {
+                case usbl::DriveState::Reading:
+                    tags.contents.push_back({ strings::Get(Id::DriveReading), color::Ground, color::Info });
+                    break;
+                case usbl::DriveState::Unreadable:
+                    alert(tags.contents, strings::Get(Id::DriveUnreadable));
+                    break;
+                case usbl::DriveState::NoGamesFolder:
+                    alert(tags.contents, strings::Get(Id::DriveNoGamesFolder));
+                    break;
+                case usbl::DriveState::Ready:
+                    if (drive.game_count + drive.update_count + drive.add_on_count == 0) {
+                        tags.contents.push_back({ strings::Get(Id::DriveNoGames), color::Ground, color::Muted });
+                    }
+                    if (drive.game_count != 0) {
+                        fact(tags.contents, strings::Count(drive.game_count, Id::GameOne, Id::GameMany));
+                    }
+                    if (drive.update_count != 0) {
+                        fact(tags.contents, strings::Count(drive.update_count, Id::UpdateOne, Id::UpdateMany));
+                    }
+                    if (drive.add_on_count != 0) {
+                        fact(tags.contents, strings::Count(drive.add_on_count, Id::AddOnOne, Id::AddOnMany));
+                    }
+                    break;
+            }
+            return tags;
+        };
+        constexpr double TagH = 28, TagRowStep = TagH + 6;
+        /* The second line of tags, when there are two, pushes the bar down. */
+        const auto extra_rows = [tags_of](const usbl::DriveStatus &drive) {
+            const DriveTags tags = tags_of(drive);
+            return !tags.setup.empty() && !tags.contents.empty() ? TagRowStep : 0.0;
+        };
+        const auto card_height = [extra_rows](const usbl::DriveStatus &drive) {
+            return (drive.free_space != 0 ? 124.0 : 96.0) + extra_rows(drive) + (DriveUsage(drive) >= 0.9 ? 28.0 : 0.0);
+        };
         double cards_h = 0;
         for (const auto &drive : this->drives) {
             cards_h += card_height(drive) + CardGap;
@@ -1688,6 +1753,7 @@ namespace ui {
             }
             const bool almost_full = usage >= 0.9;
             const bool has_space = drive.free_space != 0;
+            const double rows_extra = extra_rows(drive);
             const double BarX = CardX + 24, PercentW = 56;
             const double BarW = CardW - 48 - PercentW;
             AddPaint(*this, [=, this]() {
@@ -1698,7 +1764,7 @@ namespace ui {
                 draw::RoundRect(CardX + 24, card_y + 20, 48, 48, 14, color::Ground);
                 draw::IconUsbStick(CardX + 48, card_y + 44, 26, color::TextSoft);
                 if (has_space) {
-                    draw::UsageBar(BarX, card_y + 94, BarW, 12, usage);
+                    draw::UsageBar(BarX, card_y + 94 + rows_extra, BarW, 12, usage);
                 }
             });
             const std::string space = has_space                    ? strings::Format(Id::FreeOf, { { "FREE", strings::Size(drive.free_space) }, { "TOTAL", strings::Size(drive.capacity) } })
@@ -1710,74 +1776,38 @@ namespace ui {
                 this->Slide(AddText(*this, CardX + CardW - 24, card_y + 20, space, 17, has_space ? color::Text : color::Muted, Align::Right));
             }
             if (has_space) {
-                this->Slide(AddText(*this, CardX + CardW - 24, card_y + 89, std::to_string(static_cast<s32>(std::lround(usage * 100))) + "%", 14, almost_full ? color::ErrorText : color::Text, Align::Right));
+                this->Slide(AddText(*this, CardX + CardW - 24, card_y + 89 + rows_extra, std::to_string(static_cast<s32>(std::lround(usage * 100))) + "%", 14, almost_full ? color::ErrorText : color::Text, Align::Right));
             }
 
-            /* One tag per fact, in place of a sentence: what is on it first, then where homebrew read it. */
-            struct Tag {
-                std::string text;
-                pu::ui::Color fill;
-                pu::ui::Color ink;
-            };
-            std::vector<Tag> tags;
-            const auto fact  = [&](std::string text) { tags.push_back({ std::move(text), color::Ground, color::TextSoft }); };
-            const auto alert = [&](std::string text) { tags.push_back({ std::move(text), color::AlertSurface, color::AlertText }); };
-            switch (drive.state) {
-                case usbl::DriveState::Reading:
-                    tags.push_back({ strings::Get(Id::DriveReading), color::Ground, color::Info });
-                    break;
-                case usbl::DriveState::Unreadable:
-                    alert(strings::Get(Id::DriveUnreadable));
-                    break;
-                case usbl::DriveState::NoGamesFolder:
-                    fact(drive.is_exfat ? "exFAT" : "FAT32");
-                    alert(strings::Get(Id::DriveNoGamesFolder));
-                    break;
-                case usbl::DriveState::Ready:
-                    fact(drive.is_exfat ? "exFAT" : "FAT32");
-                    if (drive.game_count + drive.update_count + drive.add_on_count == 0) {
-                        tags.push_back({ strings::Get(Id::DriveNoGames), color::Ground, color::Muted });
-                    }
-                    if (drive.game_count != 0) {
-                        fact(strings::Count(drive.game_count, Id::GameOne, Id::GameMany));
-                    }
-                    if (drive.update_count != 0) {
-                        fact(strings::Count(drive.update_count, Id::UpdateOne, Id::UpdateMany));
-                    }
-                    if (drive.add_on_count != 0) {
-                        fact(strings::Count(drive.add_on_count, Id::AddOnOne, Id::AddOnMany));
-                    }
-                    break;
-            }
-            /* Protocol 1.1; 0 from an older module, and only while homebrew_access is on. */
-            if (drive.volume_serial != 0 && drive.state != usbl::DriveState::Reading && show_homebrew_path) {
-                char path[40];
-                std::snprintf(path, sizeof(path), "/usbloadernx/usb/%04X-%04X", static_cast<unsigned>(drive.volume_serial >> 16), static_cast<unsigned>(drive.volume_serial & 0xFFFF));
-                tags.push_back({ strings::Format(Id::DriveHomebrewPath, { { "PATH", path } }), color::Ground, color::Info });
-            }
-
-            constexpr double TagH = 28, TagPad = 12, TagGap = 8;
+            constexpr double TagPad = 12, TagGap = 8;
             const double TagRight = CardX + CardW - 24;
-            double tag_x = CardX + 88;
-            const double tag_y = card_y + 50;
-            for (const auto &tag : tags) {
-                const double tag_w = std::min(TextWidth(tag.text, 14) + 2 * TagPad, TagRight - tag_x);
-                if (tag_w < 2 * TagPad + 24) {
-                    break;
+            const DriveTags tags = tags_of(drive);
+            double tag_y = card_y + 50;
+            for (const auto *row : { &tags.setup, &tags.contents }) {
+                if (row->empty()) {
+                    continue;
                 }
-                AddPaint(*this, [=, this, fill = tag.fill]() {
-                    draw::Translate rise(0, this->WindowOffset());
-                    draw::RoundRect(tag_x, tag_y, tag_w, TagH, TagH / 2, fill);
-                });
-                this->Slide(AddText(*this, tag_x + TagPad, tag_y + 5, tag.text, 14, tag.ink, Align::Left, tag_w - 2 * TagPad));
-                tag_x += tag_w + TagGap;
+                double tag_x = CardX + 88;
+                for (const auto &tag : *row) {
+                    const double tag_w = std::min(TextWidth(tag.text, 14) + 2 * TagPad, TagRight - tag_x);
+                    if (tag_w < 2 * TagPad + 24) {
+                        break;
+                    }
+                    AddPaint(*this, [=, this, fill = tag.fill]() {
+                        draw::Translate rise(0, this->WindowOffset());
+                        draw::RoundRect(tag_x, tag_y, tag_w, TagH, TagH / 2, fill);
+                    });
+                    this->Slide(AddText(*this, tag_x + TagPad, tag_y + 5, tag.text, 14, tag.ink, Align::Left, tag_w - 2 * TagPad));
+                    tag_x += tag_w + TagGap;
+                }
+                tag_y += TagRowStep;
             }
             if (almost_full) {
                 AddPaint(*this, [=, this]() {
                     draw::Translate rise(0, this->WindowOffset());
-                    draw::IconWarning(CardX + 32, card_y + 140, 16, color::ErrorText);
+                    draw::IconWarning(CardX + 32, card_y + 140 + rows_extra, 16, color::ErrorText);
                 });
-                this->Slide(AddText(*this, CardX + 48, card_y + 130, strings::Get(Id::AlmostFull), 14, color::ErrorText, Align::Left, CardW - 72));
+                this->Slide(AddText(*this, CardX + 48, card_y + 130 + rows_extra, strings::Get(Id::AlmostFull), 14, color::ErrorText, Align::Left, CardW - 72));
             }
             card_y += card_h + CardGap;
         }
