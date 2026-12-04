@@ -33,6 +33,7 @@
 
 extern "C" {
 #include "fatfs/ff.h"
+#include "fatfs/diskio.h"
 }
 
 namespace ams::mitm::usbl {
@@ -350,6 +351,19 @@ namespace ams::mitm::usbl {
                 g_slots[drive].status.is_exfat = is_exfat;
                 g_slots[drive].status.capacity = static_cast<u64>(fatfs.n_fatent - 2) * fatfs.csize * g_slots[drive].device.GetBlockSize();
                 g_slots[drive].status.is_counting_free_space = true;
+            }
+            /* How the drive is partitioned, for the Manager: no table when the volume starts at sector 0; else sector 0 is */
+            /* an MBR, a protective one (type 0xEE) on a GPT drive. */
+            {
+                auto style = ::usbl::protocol::PartitionStyle::None;
+                if (fatfs.volbase != 0) {
+                    alignas(0x40) static u8 sector[FF_MAX_SS];
+                    style = disk_read(static_cast<BYTE>(drive), sector, 0, 1) != RES_OK ? ::usbl::protocol::PartitionStyle::Unknown
+                          : sector[0x1C2] == 0xEE                                      ? ::usbl::protocol::PartitionStyle::Gpt
+                                                                                       : ::usbl::protocol::PartitionStyle::Mbr;
+                }
+                std::scoped_lock status_lk(g_status_lock);
+                g_slots[drive].status.partition_style = static_cast<u8>(style);
             }
             Log("drive %d: mounted %s volume", drive, is_exfat ? "exFAT" : "FAT");
 

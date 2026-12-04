@@ -118,13 +118,22 @@ namespace usbl::protocol {
         Reading       = 3,
     };
 
+    enum class PartitionStyle : std::uint8_t {
+        Unknown = 0,
+        /* The volume starts at the first sector: no partition table. */
+        None    = 1,
+        Mbr     = 2,
+        Gpt     = 3,
+    };
+
     struct DriveStatus {
         std::int32_t drive;
         DriveState state;
         bool is_exfat;
         /* 1.1: free_space is still being counted (after the games are indexed). */
         bool is_counting_free_space;
-        std::uint8_t reserved[1];
+        /* 1.4: how the drive is partitioned (PartitionStyle); Unknown from an older module. */
+        std::uint8_t partition_style;
         /* Size of the mounted volume (the whole drive until it is mounted). */
         std::uint64_t capacity;
         /* Free space of the mounted volume; 0 when it could not be counted. */
