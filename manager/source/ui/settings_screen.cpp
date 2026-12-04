@@ -577,7 +577,30 @@ namespace ui {
 
         AddText(*this, ContentX + 4, Top + CardHeight + 28, strings::Get(Id::AboutLicense), 17, color::Muted, Align::Left, ContentW - 8);
         AddText(*this, ContentX + 4, Top + CardHeight + 56, "github.com/NedcloarBR/USB-Loader-NX", 17, color::Info);
-        AddText(*this, ContentX + 4, Top + CardHeight + 92, strings::Get(Id::AboutArtCredit), 15, color::Muted, Align::Left, ContentW - 8);
+
+        /* Credits: the name, then what it is for, one line each. */
+        struct Credit {
+            const char *name;
+            Id text;
+        };
+        constexpr Credit Credits[] = {
+            { "Atmosphère", Id::AboutCreditAtmosphere },
+            { "USB Loader GX", Id::AboutCreditUsbLoaderGx },
+            { "switchbrew, devkitPro", Id::AboutCreditDevkitPro },
+            { "Plutonium", Id::AboutCreditPlutonium },
+            { "FatFs", Id::AboutCreditFatFs },
+            { "stb", Id::AboutCreditStb },
+            { "GameTDB", Id::AboutCreditGameTdb },
+            { "Ultrahand Overlay", Id::AboutCreditUltrahand },
+        };
+        constexpr double NameW = 196, LineH = 27;
+        const double list_y = Top + CardHeight + 96;
+        AddText(*this, ContentX + 4, list_y, strings::Get(Id::AboutCredits), 19, color::Text);
+        for (size_t i = 0; i < std::size(Credits); ++i) {
+            const double y = list_y + 36 + i * LineH;
+            AddText(*this, ContentX + 4, y, Credits[i].name, 15, color::TextSoft, Align::Left, NameW - 12);
+            AddText(*this, ContentX + 4 + NameW, y, strings::Get(Credits[i].text), 15, color::Muted, Align::Left, ContentW - NameW - 8);
+        }
     }
 
     namespace {
