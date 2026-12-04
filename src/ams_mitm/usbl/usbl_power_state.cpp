@@ -79,6 +79,22 @@ namespace ams::mitm::usbl {
         os::StartThread(std::addressof(g_thread));
     }
 
+    TimeSpan GetTimeAwake() {
+        const s64 awake_tick = g_awake_tick;
+        if (g_is_asleep || awake_tick == 0) {
+            return 0;
+        }
+        return os::ConvertToTimeSpan(os::Tick(os::GetSystemTick().GetInt64Value() - awake_tick));
+    }
+
+    bool HasBeenAwakeFor(TimeSpan span) {
+        if (g_is_asleep) {
+            return false;
+        }
+        const s64 awake_tick = g_awake_tick;
+        return awake_tick == 0 || os::ConvertToTimeSpan(os::Tick(os::GetSystemTick().GetInt64Value() - awake_tick)) >= span;
+    }
+
     bool IsInSleepTransition() {
         if (g_is_asleep) {
             return true;

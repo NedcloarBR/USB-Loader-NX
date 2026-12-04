@@ -90,18 +90,38 @@ namespace ams::mitm::usbl {
             g_left_out_count = static_cast<s32>(std::remove_if(g_left_out, g_left_out + g_left_out_count, [drive](const LeftOutFile &file) { return file.drive == drive; }) - g_left_out);
         }
 
-        /* Drives that dropped off the bus because the console went to sleep; their return is not announced. */
-        constinit DriveIdentity g_sleeping_drives[MaxDrives] = {};
+        constexpr s32 MaxApplicationsPerDrive = 64;
+
+        /* Drives that dropped off the bus because the console went to sleep; their return is not announced. One that is
+         * still missing once the console has been awake for a while was unplugged meanwhile (or did not wake up). */
+        struct SleepingDrive {
+            DriveIdentity identity;
+            char name[sizeof(DriveStatus::name)];
+            ncm::ProgramId applications[MaxApplicationsPerDrive];
+            s32 application_count;
+        };
+        constinit SleepingDrive g_sleeping_drives[MaxDrives] = {};
         constinit s32 g_sleeping_drive_count = 0;
 
-        void RememberSleepingDrive(const DriveIdentity &identity) {
+        /* A drive still on the bus shows up again a few seconds after the console wakes, before a hard drive has even spun
+         * up (that wait comes later, once it is attached). Nothing of its make on the bus by then: it was unplugged. */
+        /* Measured: a Samsung M3 Portable showed up 6.9 s after waking, a Seagate Expansion in about 2 s. */
+        constexpr TimeSpan SleepingDriveEnumerationTimeout = TimeSpan::FromSeconds(12);
+        /* Something of its make is there but it never came back as this drive (another one of the same model). */
+        constexpr TimeSpan SleepingDriveTimeout = TimeSpan::FromSeconds(30);
+
+        void RememberSleepingDrive(const DriveIdentity &identity, const char *name, const ncm::ProgramId *applications, s32 application_count) {
             if (g_sleeping_drive_count < MaxDrives) {
-                g_sleeping_drives[g_sleeping_drive_count++] = identity;
+                SleepingDrive &sleeping = g_sleeping_drives[g_sleeping_drive_count++];
+                sleeping.identity = identity;
+                util::Strlcpy(sleeping.name, name, sizeof(sleeping.name));
+                sleeping.application_count = std::min(application_count, MaxApplicationsPerDrive);
+                std::copy_n(applications, sleeping.application_count, sleeping.applications);
             }
         }
 
         bool TakeSleepingDrive(const DriveIdentity &identity) {
-            const auto it = std::find(g_sleeping_drives, g_sleeping_drives + g_sleeping_drive_count, identity);
+            const auto it = std::find_if(g_sleeping_drives, g_sleeping_drives + g_sleeping_drive_count, [&](const SleepingDrive &d) { return d.identity == identity; });
             if (it == g_sleeping_drives + g_sleeping_drive_count) {
                 return false;
             }
@@ -113,9 +133,33 @@ namespace ams::mitm::usbl {
         /* Before the drive answers there is no block count yet: a drive of the same make waking with the console is
          * taken for one coming back from sleep, and not announced. */
         bool MaybeSleepingDrive(const ::UsbHsInterface &intf) {
-            return std::any_of(g_sleeping_drives, g_sleeping_drives + g_sleeping_drive_count, [&](const DriveIdentity &identity) {
-                return identity.vendor_id == intf.device_desc.idVendor && identity.product_id == intf.device_desc.idProduct;
+            return std::any_of(g_sleeping_drives, g_sleeping_drives + g_sleeping_drive_count, [&](const SleepingDrive &d) {
+                return d.identity.vendor_id == intf.device_desc.idVendor && d.identity.product_id == intf.device_desc.idProduct;
             });
+        }
+
+        /* A drive gone with the sleep that did not come back: handled as an unplug (notice, games off HOME). Coming back
+         * later, it is a new connection and its games return. */
+        void ForgetDrivesThatStayedAway() {
+            if (g_sleeping_drive_count == 0 || !HasBeenAwakeFor(SleepingDriveEnumerationTimeout)) {
+                return;
+            }
+            ::UsbHsInterface interfaces[MaxQueriedInterfaces];
+            const s32 interface_count = usb::QueryAvailableInterfaces(interfaces, MaxQueriedInterfaces);
+            const bool waited_long = HasBeenAwakeFor(SleepingDriveTimeout);
+            for (s32 i = g_sleeping_drive_count - 1; i >= 0; --i) {
+                const SleepingDrive drive = g_sleeping_drives[i];
+                const bool on_bus = std::any_of(interfaces, interfaces + interface_count, [&](const ::UsbHsInterface &intf) {
+                    return intf.device_desc.idVendor == drive.identity.vendor_id && intf.device_desc.idProduct == drive.identity.product_id;
+                });
+                if (on_bus && !waited_long) {
+                    continue;
+                }
+                g_sleeping_drives[i] = g_sleeping_drives[--g_sleeping_drive_count];
+                Log("drive '%s': not back %" PRId64 " ms after waking, taken as unplugged", drive.name, GetTimeAwake().GetMilliSeconds());
+                NotifyDriveRemoved(drive.name);
+                content::HideUnpluggedApplications(drive.applications, drive.application_count);
+            }
         }
 
         /* Interfaces that failed to open stay "available"; skip them until they are unplugged. */
@@ -442,7 +486,7 @@ namespace ams::mitm::usbl {
             }
 
             if (resumed) {
-                Log("drive %d: back after sleep", drive);
+                Log("drive %d: back after sleep (%" PRId64 " ms after waking)", drive, GetTimeAwake().GetMilliSeconds());
             } else if (state == DriveState::Unreadable) {
                 NotifyDriveUnreadable(slot.status.name);
             } else {
@@ -488,25 +532,25 @@ namespace ams::mitm::usbl {
             }
         }
 
-        constexpr s32 MaxApplicationsPerDrive = 64;
         constexpr TimeSpan BootDriveGracePeriod = TimeSpan::FromSeconds(15);
 
         void DetachDrive(s32 drive) {
             DriveSlot &slot = g_slots[drive];
             const bool by_sleep = IsInSleepTransition();
-            if (by_sleep) {
-                Log("drive %d: detached by sleep", drive);
-                RememberSleepingDrive(slot.identity);
-            } else {
-                Log("drive %d: detached", drive);
-                NotifyDriveRemoved(slot.status.name);
-            }
 
             ncm::ProgramId applications[MaxApplicationsPerDrive];
             s32 application_count = 0;
             {
                 std::scoped_lock lk(GetVolumeLock());
                 application_count = GetIndexedApplications(applications, MaxApplicationsPerDrive, drive);
+            }
+
+            if (by_sleep) {
+                Log("drive %d: detached by sleep", drive);
+                RememberSleepingDrive(slot.identity, slot.status.name, applications, application_count);
+            } else {
+                Log("drive %d: detached", drive);
+                NotifyDriveRemoved(slot.status.name);
             }
 
             if (slot.mounted) {
@@ -581,6 +625,7 @@ namespace ams::mitm::usbl {
             while (true) {
                 DetachRemovedDrives();
                 AttachNewDrives();
+                ForgetDrivesThatStayedAway();
 
                 if (boot_hide_pending && os::GetSystemTick() >= boot_hide_tick) {
                     boot_hide_pending = false;
@@ -593,6 +638,9 @@ namespace ams::mitm::usbl {
 
                 if (boot_hide_pending) {
                     usb::WaitForEvent((boot_hide_tick - os::GetSystemTick()).ToTimeSpan());
+                } else if (g_sleeping_drive_count > 0) {
+                    /* Nothing may happen on the bus when a drive stays away: look again shortly. */
+                    usb::WaitForEvent(TimeSpan::FromSeconds(2));
                 } else {
                     usb::WaitForEvent();
                 }

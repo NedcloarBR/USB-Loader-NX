@@ -24,4 +24,10 @@ namespace ams::mitm::usbl {
     /* True from the sleep request until shortly after the console is fully awake again. */
     bool IsInSleepTransition();
 
+    /* Whether the console has been fully awake for `span` (and is not going to sleep). */
+    bool HasBeenAwakeFor(TimeSpan span);
+
+    /* Since the console was last fully awake; zero while asleep or before the first sleep. */
+    TimeSpan GetTimeAwake();
+
 }
