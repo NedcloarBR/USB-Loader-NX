@@ -25,13 +25,6 @@ SFILES      :=	$(call FIND_SOURCE_FILES,$(SOURCES),s)
 
 BINFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.*)))
 
-# USB Loader NX: hook sources from the repository's src/ncm.
-USBL_SOURCES	:=	ncm
-USBL_INCLUDES	=	$(USBL_ROOT)/src/ncm
-# The fork is checked out at <repo>/atmosphere; the top-level build exports USBL_ROOT.
-USBL_ROOT	?=	$(abspath $(CURDIR)/../../..)
-include $(USBL_ROOT)/usbl.mk
-
 #---------------------------------------------------------------------------------
 # use CXX for linking C++ projects, CC for standard C
 #---------------------------------------------------------------------------------
@@ -52,8 +45,7 @@ export OFILES	:=	$(addsuffix .o,$(BINFILES)) \
 export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 			$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
 			$(foreach dir,$(AMS_LIBDIRS),-I$(dir)/include) \
-			-I$(CURDIR)/$(ATMOSPHERE_BUILD_DIR) \
-			$(USBL_INCLUDE)
+			-I$(CURDIR)/$(ATMOSPHERE_BUILD_DIR)
 
 export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib) $(foreach dir,$(AMS_LIBDIRS),-L$(dir)/$(ATMOSPHERE_LIBRARY_DIR))
 

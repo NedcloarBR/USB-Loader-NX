@@ -42,4 +42,3 @@
 #include <stratosphere/ncm/ncm_submission_package_install_task.hpp>
 #include <stratosphere/ncm/ncm_storage_utils.hpp>
 #include <stratosphere/ncm/ncm_api.hpp>
-#include <stratosphere/ncm/ncm_external_content.hpp>
