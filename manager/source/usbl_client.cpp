@@ -23,7 +23,7 @@ namespace usbl {
 
         constexpr size_t MaxDrives = 8;
         constexpr size_t MaxGames  = 4096;
-        constexpr size_t MaxLeftOutFiles = 64;
+        constexpr size_t MaxLeftOutFiles = protocol::MaxLeftOutFiles;
 
         Service g_service;
         bool g_overwrite_newer_config = false;

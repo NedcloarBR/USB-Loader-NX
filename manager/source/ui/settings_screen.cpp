@@ -157,27 +157,21 @@ namespace ui {
         constexpr Id SectionNames[] = { Id::SectionHome, Id::SectionManager, Id::SectionDiagnostics, Id::SectionAbout };
         constexpr Id SectionHelps[] = { Id::SectionHomeHelp, Id::SectionManagerHelp, Id::SectionDiagnosticsHelp, Id::Count };
 
-        /* "NSZ" for "games/RPG/Game.nsz": the extension in capitals, or NSZ/XCZ when the name has none. */
-        std::string ExtensionOf(const std::string &path) {
-            const size_t dot = path.rfind('.');
-            if (dot == std::string::npos || dot + 1 == path.size() || path.find('/', dot) != std::string::npos) {
-                return "NSZ/XCZ";
-            }
-            std::string extension = path.substr(dot + 1);
-            std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-            return extension;
-        }
-
-        std::string LeftOutReasonText(usbl::LeftOutReason reason, const std::string &path) {
-            switch (reason) {
-                case usbl::LeftOutReason::PathTooLong:      return strings::Get(Id::DriveLeftOutPathTooLong);
-                case usbl::LeftOutReason::FolderTooDeep:    return strings::Get(Id::DriveLeftOutTooDeep);
-                case usbl::LeftOutReason::TooManyEntries:   return strings::Get(Id::DriveLeftOutTooManyEntries);
-                case usbl::LeftOutReason::IndexFull:        return strings::Get(Id::DriveLeftOutIndexFull);
-                case usbl::LeftOutReason::SolidCompression: return strings::Format(Id::DriveLeftOutSolid, { { "EXT", ExtensionOf(path) } });
-            }
-            return {};
-        }
+        /* What the diagnostics list, worst first: the ones a player can fix on the PC, then the drive's layout. */
+        struct LeftOutGroup {
+            usbl::LeftOutReason reason;
+            Id title;
+            Id help;
+        };
+        constexpr LeftOutGroup LeftOutGroups[] = {
+            { usbl::LeftOutReason::SolidCompression,   Id::DriveLeftOutSolidTitle,            Id::DriveLeftOutSolidHelp },
+            { usbl::LeftOutReason::InstalledOnSdCard,  Id::DriveLeftOutInstalledSdTitle,      Id::DriveLeftOutInstalledSdHelp },
+            { usbl::LeftOutReason::InstalledOnConsole, Id::DriveLeftOutInstalledConsoleTitle, Id::DriveLeftOutInstalledConsoleHelp },
+            { usbl::LeftOutReason::FolderTooDeep,      Id::DriveLeftOutTooDeepTitle,          Id::DriveLeftOutTooDeepHelp },
+            { usbl::LeftOutReason::PathTooLong,        Id::DriveLeftOutPathTooLongTitle,      Id::DriveLeftOutPathTooLongHelp },
+            { usbl::LeftOutReason::TooManyEntries,     Id::DriveLeftOutTooManyEntriesTitle,   Id::DriveLeftOutTooManyEntriesHelp },
+            { usbl::LeftOutReason::IndexFull,          Id::DriveLeftOutIndexFullTitle,        Id::DriveLeftOutIndexFullHelp },
+        };
 
         /* A column of sections on the left, the section's cards on the right, the button hints at the bottom. */
         /* The theme can move the column of sections and the content (Layout.Settings.sections / .content); these
@@ -403,9 +397,11 @@ namespace ui {
         }
     }
 
-    /* What the drives' indexing left out (protocol 1.2), one card each: the file, why, and on which drive. */
+    /* What the drives' indexing left out (protocol 1.2), grouped by why: each group says what happened and how to fix
+     * it once, then lists its files with their drive. The whole list scrolls (A, then Up / Down). */
     void SettingsScreen::AddDiagnosticsSection() {
-        constexpr double ItemH = 92, ItemGap = 10, ListBottom = DesignHeight - 76;
+        constexpr double TitleH = 34, HelpH = 21, FileH = 38, GroupGap = 22, ListBottom = DesignHeight - 76;
+        this->diagnostics_max_first = 0;
         if (usbl::GetModuleMinorVersion() < 2) {
             AddText(*this, ContentX + 4, CardsY, strings::Get(Id::DiagnosticsNeedsNewerModule), 17, color::Muted, Align::Left, ContentW - 8);
             return;
@@ -421,29 +417,91 @@ namespace ui {
             return;
         }
 
-        const s32 fits = static_cast<s32>((ListBottom - CardsY + ItemGap) / (ItemH + ItemGap));
-        const s32 shown = static_cast<s32>(files.size()) > fits ? fits - 1 : static_cast<s32>(files.size());
-        for (s32 i = 0; i < shown; ++i) {
-            const auto &file = files[i];
-            const double y = CardsY + i * (ItemH + ItemGap);
-            AddPaint(*this, [y]() {
-                if (!draw::Skinned(theme::Skin::Card, ContentX, y, ContentW, ItemH)) {
-                    draw::RoundRect(ContentX, y, ContentW, ItemH, 18, color::Panel);
-                }
-                draw::IconWarning(ContentX + 30, y + ItemH / 2, 18, color::Alert);
-            });
+        const auto drive_name = [&drives](s32 drive) {
+            const auto it = std::find_if(drives.begin(), drives.end(), [drive](const usbl::DriveStatus &status) { return status.drive == drive; });
+            return it != drives.end() ? std::string(it->name, strnlen(it->name, sizeof(it->name))) : std::string();
+        };
 
-            /* The file's full path on the drive, then the drive, then why. */
-            const std::string path(file.path, strnlen(file.path, sizeof(file.path)));
-            const std::string full_path = path.empty() ? std::string() : "/usbloadernx/games/" + path;
-            const auto drive = std::find_if(drives.begin(), drives.end(), [&](const usbl::DriveStatus &status) { return status.drive == file.drive; });
-            const std::string where = drive != drives.end() ? std::string(drive->name, strnlen(drive->name, sizeof(drive->name))) : std::string();
-            AddText(*this, ContentX + 56, y + 12, full_path.empty() ? where : full_path, 17, color::Text, Align::Left, ContentW - 80);
-            AddText(*this, ContentX + 56, y + 38, full_path.empty() ? std::string() : where, 14, color::Muted, Align::Left, ContentW - 80);
-            AddText(*this, ContentX + 56, y + 62, LeftOutReasonText(file.reason, path), 14, color::AlertText, Align::Left, ContentW - 80);
+        enum class Kind { Title, Help, File, Gap };
+        struct Row {
+            Kind kind;
+            std::string text;
+            std::string side;
+            double h;
+        };
+        std::vector<Row> rows;
+        for (const auto &group : LeftOutGroups) {
+            std::vector<const usbl::LeftOutFile *> in_group;
+            for (const auto &file : files) {
+                if (file.reason == group.reason) {
+                    in_group.push_back(&file);
+                }
+            }
+            if (in_group.empty()) {
+                continue;
+            }
+            if (!rows.empty()) {
+                rows.push_back({ Kind::Gap, {}, {}, GroupGap });
+            }
+            rows.push_back({ Kind::Title, strings::Get(group.title), std::to_string(in_group.size()), TitleH });
+            for (const auto &line : WrapLines(strings::Get(group.help), 14, ContentW - 64, 4)) {
+                rows.push_back({ Kind::Help, line, {}, HelpH });
+            }
+            for (const auto *file : in_group) {
+                const std::string path(file->path, strnlen(file->path, sizeof(file->path)));
+                rows.push_back({ Kind::File, path.empty() ? drive_name(file->drive) : path, path.empty() ? std::string() : drive_name(file->drive), FileH });
+            }
         }
-        if (shown < static_cast<s32>(files.size())) {
-            AddText(*this, ContentX + 4, CardsY + shown * (ItemH + ItemGap) + 12, strings::Format(Id::DriveLeftOutMore, { { "COUNT", std::to_string(files.size() - shown) } }), 15, color::Muted, Align::Left, ContentW - 8);
+
+        /* The count on top; under it the list, from the first row scrolled to. */
+        const double list_top = CardsY + 34;
+        AddText(*this, ContentX + 4, CardsY, strings::Format(Id::DiagnosticsCount, { { "COUNT", std::to_string(files.size()) } }), 16, color::TextSoft, Align::Left, ContentW - 8);
+
+        /* The last first row that still fills the screen to the bottom. */
+        s32 max_first = static_cast<s32>(rows.size()) - 1;
+        for (double h = 0; max_first >= 0 && h + rows[max_first].h <= ListBottom - list_top; --max_first) {
+            h += rows[max_first].h;
+        }
+        max_first = std::max<s32>(0, max_first + 1);
+        this->diagnostics_max_first = max_first;
+        this->diagnostics_first = std::clamp(this->diagnostics_first, 0, max_first);
+        if (max_first > 0 && this->focus != Focus::Content) {
+            AddText(*this, ContentX + ContentW - 4, CardsY + 2, strings::Get(Id::DiagnosticsScroll), 14, color::Muted, Align::Right, ContentW / 2);
+        }
+
+        double y = list_top;
+        for (s32 i = this->diagnostics_first; i < static_cast<s32>(rows.size()) && y + rows[i].h <= ListBottom; ++i) {
+            const Row &row = rows[i];
+            switch (row.kind) {
+                case Kind::Title:
+                    AddPaint(*this, [y]() { draw::IconWarning(ContentX + 14, y + 13, 14, color::Alert); });
+                    AddText(*this, ContentX + 34, y + 1, row.text, 18, color::Text, Align::Left, ContentW - 120);
+                    AddText(*this, ContentX + ContentW - 4, y + 3, row.side, 16, color::Muted, Align::Right, 100);
+                    break;
+                case Kind::Help:
+                    AddText(*this, ContentX + 34, y, row.text, 14, color::TextSoft, Align::Left, ContentW - 64);
+                    break;
+                case Kind::File:
+                    AddPaint(*this, [y]() { draw::RoundRect(ContentX + 26, y + 4, ContentW - 26, FileH - 8, 10, color::Panel); });
+                    AddText(*this, ContentX + 40, y + 10, row.text, 15, color::Text, Align::Left, ContentW - 260);
+                    AddText(*this, ContentX + ContentW - 14, y + 11, row.side, 13, color::Muted, Align::Right, 200);
+                    break;
+                case Kind::Gap:
+                    break;
+            }
+            y += row.h;
+        }
+
+        /* Where the view is in the list, while the list scrolls. */
+        if (max_first > 0) {
+            const double track_h = ListBottom - list_top;
+            const double thumb_h = std::max(30.0, track_h * (track_h / (track_h + max_first * FileH)));
+            const double thumb_y = list_top + (track_h - thumb_h) * this->diagnostics_first / max_first;
+            const bool focused = this->focus == Focus::Content;
+            AddPaint(*this, [list_top, track_h, thumb_y, thumb_h, focused]() {
+                draw::RoundRect(ContentX + ContentW + 14, list_top, 4, track_h, 2, color::Track);
+                draw::RoundRect(ContentX + ContentW + 13, thumb_y, 6, thumb_h, 3, focused ? color::Focus : color::Muted);
+            });
         }
     }
 
@@ -808,7 +866,11 @@ namespace ui {
             return;
         }
         std::vector<Hint> hints = { { "B", strings::Get(Id::HintBack) } };
-        if (this->focus == Focus::Content) {
+        if (this->section == Section::Diagnostics) {
+            if (this->focus == Focus::Sections && this->DiagnosticsScrolls()) {
+                hints.push_back({ "A", strings::Get(Id::HintSelect) });
+            }
+        } else if (this->focus == Focus::Content) {
             if (this->GetOptions()[this->selected].slider == nullptr) {
                 hints.push_back({ "A", strings::Get(Id::HintToggle) });
             }
@@ -826,6 +888,7 @@ namespace ui {
         this->section = section;
         this->selected = 0;
         this->first_card = 0;
+        this->diagnostics_first = 0;
         this->toggled = -1;
         sound::Play(sound::Effect::Move);
         this->Rebuild();
@@ -889,7 +952,7 @@ namespace ui {
         const auto event = this->gesture.Update(touch);
         if (event.kind == TouchGesture::Event::Kind::Swipe) {
             if (std::abs(event.y) > std::abs(event.x)) {
-                if (this->focus == Focus::Sections && !this->GetOptions().empty()) {
+                if (this->focus == Focus::Sections && (!this->GetOptions().empty() || this->DiagnosticsScrolls())) {
                     this->OnInput(HidNpadButton_A);
                 }
                 this->OnInput(event.y < 0 ? HidNpadButton_AnyDown : HidNpadButton_AnyUp);
@@ -918,11 +981,28 @@ namespace ui {
                 this->SelectSection(static_cast<Section>(section - 1));
             } else if ((keys_down & HidNpadButton_AnyDown) && section < static_cast<s32>(Section::Count) - 1) {
                 this->SelectSection(static_cast<Section>(section + 1));
-            } else if ((keys_down & (HidNpadButton_A | HidNpadButton_AnyRight)) && !this->GetOptions().empty()) {
+            } else if ((keys_down & (HidNpadButton_A | HidNpadButton_AnyRight)) && (!this->GetOptions().empty() || this->DiagnosticsScrolls())) {
                 sound::Play(sound::Effect::Select);
                 this->focus = Focus::Content;
                 this->focus_glide = Motion(0.16);
                 this->Rebuild();
+            }
+            return;
+        }
+
+        /* The diagnostics list has no cards: Up and Down scroll it. */
+        if (this->section == Section::Diagnostics) {
+            if (keys_down & (HidNpadButton_B | HidNpadButton_AnyLeft)) {
+                sound::Play(sound::Effect::Back);
+                this->focus = Focus::Sections;
+                this->Rebuild();
+            } else if (const s32 step = (keys_down & HidNpadButton_AnyDown) ? 1 : (keys_down & HidNpadButton_AnyUp) ? -1 : 0; step != 0) {
+                const s32 first = std::clamp(this->diagnostics_first + step, 0, this->diagnostics_max_first);
+                if (first != this->diagnostics_first) {
+                    sound::Play(sound::Effect::Move);
+                    this->diagnostics_first = first;
+                    this->Rebuild();
+                }
             }
             return;
         }

@@ -50,6 +50,12 @@ namespace ui {
             s32 selected = 0;
             /* The first card shown: a section with more cards than fit scrolls with the focus. */
             s32 first_card = 0;
+            /* Diagnostics: the first row of the list shown, and the last one that can be (0: everything fits). */
+            s32 diagnostics_first = 0;
+            s32 diagnostics_max_first = 0;
+            bool DiagnosticsScrolls() const {
+                return this->section == Section::Diagnostics && this->diagnostics_max_first > 0;
+            }
 
             /* The section highlight and the card ring glide to their new place. */
             Motion section_glide{0.16};
