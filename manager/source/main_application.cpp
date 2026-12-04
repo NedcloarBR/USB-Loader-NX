@@ -135,6 +135,12 @@ namespace ui {
             this->ShowLibrary();
             this->library_screen->Enter();
         });
+        this->settings_screen->SetOnReboot([this]() {
+            sound::Play(sound::Effect::Launch);
+            this->FadeOut();
+            sound::Exit();
+            system_check::Reboot();
+        });
 
         this->system = system_check::Run();
         this->service_available = this->system.state == system_check::State::Ready;

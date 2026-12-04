@@ -27,6 +27,7 @@
 #include <game_library.hpp>
 #include <sound.hpp>
 #include <strings.hpp>
+#include <system_check.hpp>
 #include <usbl/version.hpp>
 
 namespace ui {
@@ -152,6 +153,9 @@ namespace ui {
             { Id::SettingArt, Id::SettingArtHelp, art::IsEnabled, art::SetEnabled, [] { return true; } },
             { Id::SettingArtStatus, Id::SettingArtStatusHelp, [] { return false; }, [](bool) { art::Retry(); return true; }, art::IsEnabled,
               ArtStatusText, Id::SettingArtUnavailable },
+            /* Atmosphère reads it at boot: the switch shows the next boot's value, and a restart is offered. */
+            { Id::SettingDebug, Id::SettingDebugHelp, system_check::IsDebugAtNextBoot, [](bool on) { return R_SUCCEEDED(system_check::SetDebugAtNextBoot(on)); },
+              [] { return true; } },
         };
 
         constexpr Id SectionNames[] = { Id::SectionHome, Id::SectionManager, Id::SectionDiagnostics, Id::SectionAbout };
@@ -286,6 +290,8 @@ namespace ui {
             this->AddThemePicker();
         } else if (this->focus == Focus::ArtWindow) {
             this->AddArtWindow();
+        } else if (this->focus == Focus::RestartPrompt) {
+            this->AddRestartPrompt();
         }
 
         AddPaint(*this, [this]() { Veil(this->enter.Progress(), 0, 0, DesignWidth, DesignHeight); });
@@ -945,7 +951,84 @@ namespace ui {
         sound::Play(enabled ? sound::Effect::ToggleOn : sound::Effect::ToggleOff);
         this->toggled = this->selected;
         this->toggle.Start();
+        /* Only a restart applies it: now or later, the player's choice. */
+        if (option.label == Id::SettingDebug && enabled != system_check::IsDebugRunning()) {
+            this->restart_button = 0;
+            this->focus = Focus::RestartPrompt;
+            this->picker_rise.Start();
+        }
         this->Rebuild();
+    }
+
+    void SettingsScreen::AddRestartPrompt() {
+        constexpr double W = 720, Pad = 40, ButtonH = 56, X = (DesignWidth - W) / 2;
+        const auto lines = WrapLines(strings::Get(Id::RestartText), 17, W - 2 * Pad, 4);
+        const double H = Pad + 48 + lines.size() * 26 + 32 + ButtonH + Pad, Y = (DesignHeight - 60 - H) / 2;
+        AddPaint(*this, [this, H, Y]() {
+            draw::Rect(0, 0, DesignWidth, DesignHeight, color::WithAlpha(color::Overlay, static_cast<u8>(color::Overlay.a * this->picker_rise.Progress())));
+            if (!draw::Skinned(theme::Skin::Panel, X, Y, W, H)) {
+                draw::RoundRect(X, Y, W, H, 30, color::Panel);
+            }
+        });
+        AddText(*this, X + Pad, Y + Pad - 4, strings::Get(Id::RestartTitle), 26, color::Text, Align::Left, W - 2 * Pad);
+        for (size_t i = 0; i < lines.size(); ++i) {
+            AddText(*this, X + Pad, Y + Pad + 48 + i * 26, lines[i], 17, color::TextSoft, Align::Left, W - 2 * Pad);
+        }
+
+        /* Two buttons, Later focused first: Left and Right (or the stick) pick one, A presses it; B is Later too. */
+        this->taps.push_back({ 0, 0, DesignWidth, DesignHeight, [this]() { this->OnInput(HidNpadButton_B); } });
+        this->taps.push_back({ X, Y, W, H, []() {} });
+        const double button_y = Y + H - Pad - ButtonH;
+        const std::string labels[] = { strings::Get(Id::RestartLater), strings::Get(Id::RestartNow) };
+        double button_x = X + Pad;
+        for (s32 i = 0; i < 2; ++i) {
+            const double w = pu::ui::render::GetTextWidth(Font(18), labels[i]) / Scale + 64;
+            this->taps.push_back({ button_x, button_y, w, ButtonH, [this, i]() {
+                this->restart_button = i;
+                this->OnInput(HidNpadButton_A);
+            } });
+            const bool active = i == this->restart_button;
+            AddPaint(*this, [button_x, button_y, w, active]() {
+                if (active) {
+                    if (!draw::Skinned(theme::Skin::ButtonActive, button_x, button_y, w, ButtonH)) {
+                        draw::RoundRect(button_x, button_y, w, ButtonH, ButtonH / 2, color::Primary);
+                    }
+                    draw::FocusRing(button_x, button_y, w, ButtonH, ButtonH / 2, 4);
+                } else if (!draw::Skinned(theme::Skin::Button, button_x, button_y, w, ButtonH)) {
+                    draw::RoundRect(button_x, button_y, w, ButtonH, ButtonH / 2, color::Raised);
+                    draw::RoundOutline(button_x, button_y, w, ButtonH, ButtonH / 2, 1.5, color::Track);
+                }
+            });
+            AddText(*this, button_x + w / 2, button_y + (ButtonH - 24) / 2, labels[i], 18, active ? color::OnPrimary : color::Text, Align::Center);
+            button_x += w + 16;
+        }
+    }
+
+    void SettingsScreen::OnRestartPromptInput(u64 keys_down) {
+        const auto later = [this]() {
+            sound::Play(sound::Effect::Back);
+            this->focus = Focus::Content;
+            this->Rebuild();
+        };
+        if (keys_down & HidNpadButton_B) {
+            later();
+        } else if (keys_down & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight)) {
+            const s32 button = (keys_down & HidNpadButton_AnyLeft) ? 0 : 1;
+            if (button != this->restart_button) {
+                sound::Play(sound::Effect::Move);
+                this->restart_button = button;
+                this->Rebuild();
+            }
+        } else if (keys_down & HidNpadButton_A) {
+            if (this->restart_button == 0) {
+                later();
+            } else {
+                sound::Play(sound::Effect::Select);
+                if (this->on_reboot) {
+                    this->on_reboot();
+                }
+            }
+        }
     }
 
     void SettingsScreen::OnTouch(const pu::ui::TouchPoint &touch) {
@@ -970,6 +1053,10 @@ namespace ui {
         }
         if (this->focus == Focus::ArtWindow) {
             this->OnArtWindowInput(keys_down);
+            return;
+        }
+        if (this->focus == Focus::RestartPrompt) {
+            this->OnRestartPromptInput(keys_down);
             return;
         }
         const s32 section = static_cast<s32>(this->section);

@@ -32,7 +32,6 @@ namespace system_check {
         constexpr const char ConfigDirectory[]    = "sdmc:/atmosphere/config";
         constexpr const char SystemSettingsName[] = "system_settings.ini";
         constexpr const char Section[]            = "usbloadernx";
-        constexpr const char EnableLine[]         = "enable = u8!0x1";
 
         void ReadAtmosphereVersion(Report *report) {
             if (R_FAILED(splInitialize())) {
@@ -52,16 +51,21 @@ namespace system_check {
             splExit();
         }
 
-        /* -1 when the setting does not exist (Atmosphère without USB Loader NX registers no default for it). */
-        int ReadEnableSetting() {
+        /* What Atmosphère read at boot; -1 when the setting does not exist (Atmosphère without USB Loader NX registers no
+         * default for it). */
+        int ReadSetting(const char *key) {
             if (R_FAILED(setsysInitialize())) {
                 return -1;
             }
             u8 value = 0;
             u64 size = 0;
-            const Result rc = setsysGetSettingsItemValue(Section, "enable", &value, sizeof(value), &size);
+            const Result rc = setsysGetSettingsItemValue(Section, key, &value, sizeof(value), &size);
             setsysExit();
             return R_SUCCEEDED(rc) && size == sizeof(value) ? value : -1;
+        }
+
+        int ReadEnableSetting() {
+            return ReadSetting("enable");
         }
 
         std::vector<u8> ReadWholeFile(const std::string &path) {
@@ -129,27 +133,33 @@ namespace system_check {
             return lines;
         }
 
-        bool IsEnableKey(const std::string &line) {
+        bool IsKey(const std::string &line, const char *key) {
             const std::string text = Trim(line);
             const size_t equals = text.find('=');
-            return equals != std::string::npos && Trim(text.substr(0, equals)) == "enable";
+            return equals != std::string::npos && Trim(text.substr(0, equals)) == key;
         }
 
-        bool FileEnables(const std::string &path) {
+        /* -1 when the file does not set the key under [usbloadernx]. */
+        int FileSetting(const std::string &path, const char *key) {
             bool in_section = false;
             for (const auto &line : ReadLines(path)) {
                 const std::string text = Trim(line);
                 if (!text.empty() && text[0] == '[') {
                     in_section = Trim(text.substr(1, text.find(']') - 1)) == Section;
-                } else if (in_section && IsEnableKey(text)) {
+                } else if (in_section && IsKey(text, key)) {
                     const std::string value = Trim(text.substr(text.find('=') + 1));
-                    return value == "u8!0x1" || value == "u8!1";
+                    return value == "u8!0x1" || value == "u8!1" ? 1 : 0;
                 }
             }
-            return false;
+            return -1;
         }
 
-        Result WriteEnabled(const std::string &path) {
+        bool FileEnables(const std::string &path) {
+            return FileSetting(path, "enable") == 1;
+        }
+
+        Result WriteSetting(const std::string &path, const char *key, bool on) {
+            const std::string setting_line = std::string(key) + (on ? " = u8!0x1" : " = u8!0x0");
             std::vector<std::string> lines = ReadLines(path);
 
             /* The key in [usbloadernx] is replaced; else it goes right under the section's header, or in a new section. */
@@ -162,16 +172,16 @@ namespace system_check {
                     if (in_section) {
                         header = i;
                     }
-                } else if (in_section && IsEnableKey(text)) {
-                    lines[i] = EnableLine;
+                } else if (in_section && IsKey(text, key)) {
+                    lines[i] = setting_line;
                     done = true;
                 }
             }
             if (!done && header != SIZE_MAX) {
-                lines.insert(lines.begin() + static_cast<long>(header) + 1, EnableLine);
+                lines.insert(lines.begin() + static_cast<long>(header) + 1, setting_line);
             } else if (!done) {
                 lines.push_back(std::string("[") + Section + "]");
-                lines.push_back(EnableLine);
+                lines.push_back(setting_line);
             }
 
             if (sd::Exists(path)) {
@@ -225,16 +235,37 @@ namespace system_check {
         return report;
     }
 
+    namespace {
+
+        Result WriteBootSetting(const std::string &settings_file, const char *key, bool on) {
+            const std::string system_settings = std::string("atmosphere/config/") + SystemSettingsName;
+            if (const Result rc = WriteSetting("sdmc:/" + settings_file, key, on); R_FAILED(rc)) {
+                return rc;
+            }
+            /* Also the copy Atmosphère reads, in case the boot option's file was guessed wrong. */
+            if (settings_file != system_settings && sd::Exists("sdmc:/" + system_settings)) {
+                return WriteSetting("sdmc:/" + system_settings, key, on);
+            }
+            return 0;
+        }
+
+    }
+
     Result EnableUsbLoaderNx(const std::string &settings_file) {
-        const std::string system_settings = std::string("atmosphere/config/") + SystemSettingsName;
-        if (const Result rc = WriteEnabled("sdmc:/" + settings_file); R_FAILED(rc)) {
-            return rc;
-        }
-        /* Also the copy Atmosphère reads, in case the boot option's file was guessed wrong. */
-        if (settings_file != system_settings && sd::Exists("sdmc:/" + system_settings)) {
-            return WriteEnabled("sdmc:/" + system_settings);
-        }
-        return 0;
+        return WriteBootSetting(settings_file, "enable", true);
+    }
+
+    bool IsDebugRunning() {
+        return ReadSetting("debug") == 1;
+    }
+
+    bool IsDebugAtNextBoot() {
+        const int in_file = FileSetting("sdmc:/" + FindSettingsFile(), "debug");
+        return in_file < 0 ? IsDebugRunning() : in_file == 1;
+    }
+
+    Result SetDebugAtNextBoot(bool on) {
+        return WriteBootSetting(FindSettingsFile(), "debug", on);
     }
 
     void Reboot() {

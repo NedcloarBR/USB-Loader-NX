@@ -42,9 +42,12 @@ namespace ui {
                 Content,
                 ThemePicker,
                 ArtWindow,
+                /* After a change that only applies from the next boot: restart now (A) or later (B). */
+                RestartPrompt,
             };
 
             std::function<void()> on_back;
+            std::function<void()> on_reboot;
             Section section = Section::Home;
             Focus focus = Focus::Sections;
             s32 selected = 0;
@@ -95,9 +98,13 @@ namespace ui {
             void OnThemePickerInput(u64 keys_down);
             /* The art window: how many games have art, the ones without and why, and its two actions. */
             void AddArtWindow();
+            void AddRestartPrompt();
+            void OnRestartPromptInput(u64 keys_down);
             void OnArtWindowInput(u64 keys_down);
             /* 0: download what is missing, 1: delete the art. */
             s32 art_button = 0;
+            /* The restart prompt's focused button: 0 Later (the default), 1 Restart now. */
+            s32 restart_button = 0;
             TouchGesture gesture;
             std::vector<TapTarget> taps;
             /* Where the last tap was (a slider takes its value from it). */
@@ -114,6 +121,10 @@ namespace ui {
 
         public:
             explicit SettingsScreen(std::function<void()> on_back);
+            /* Restarts the console (the Manager closes cleanly first). */
+            void SetOnReboot(std::function<void()> on_reboot) {
+                this->on_reboot = std::move(on_reboot);
+            }
             PU_SMART_CTOR(SettingsScreen)
 
             void Show();

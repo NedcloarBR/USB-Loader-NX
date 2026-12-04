@@ -56,6 +56,12 @@ namespace system_check {
      * file), keeping a copy of each as "<name>.bak". Writes to the SD card. */
     Result EnableUsbLoaderNx(const std::string &settings_file);
 
+    /* [usbloadernx] debug: what this boot runs with, and what the boot option's file says for the next one. */
+    bool IsDebugRunning();
+    bool IsDebugAtNextBoot();
+    /* Writes "debug = u8!0x1" (or 0x0) like EnableUsbLoaderNx does "enable"; it takes effect at the next boot. */
+    Result SetDebugAtNextBoot(bool on);
+
     void Reboot();
 
 }
