@@ -121,7 +121,9 @@ jobs:
           sed -i.bak "/^\[workspace.package\]/,/^\[/s/^version = .*/version = \"$VERSION\"/" Cargo.toml && rm Cargo.toml.bak
           npm pkg set version="$VERSION"
 
+      # In bash everywhere: PowerShell (Windows' default) turns "nsis,msi" into the single value "nsis msi".
       - name: Build
+        shell: bash
         run: yarn tauri build ${{ matrix.args }}
 
       - name: Collect
