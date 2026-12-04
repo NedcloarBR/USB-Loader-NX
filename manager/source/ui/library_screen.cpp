@@ -436,6 +436,7 @@ namespace ui {
     void LibraryScreen::Rebuild() {
         /* Plutonium containers cannot remove single elements: the screen is rebuilt on every change. */
         this->Clear();
+        NewBuild();
         this->SetBackgroundColor(color::Ground);
         this->sliding.clear();
         this->hits.clear();

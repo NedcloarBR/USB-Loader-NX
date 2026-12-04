@@ -28,6 +28,9 @@ namespace ui {
         Right,
     };
 
+    /* Called as a screen starts a new build: the texts of the last one can be given again (see AddText). */
+    void NewBuild();
+
     /* `text` cut with an ellipsis to `max_width` design px (0 = no limit). */
     std::string Fit(const std::string &text, u32 size, double max_width);
 

@@ -14,7 +14,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include <ui/widgets.hpp>
+#include <algorithm>
 #include <cmath>
+#include <unordered_map>
 #include <vector>
 
 namespace ui {
@@ -25,12 +27,75 @@ namespace ui {
             return (static_cast<u8>(c) & 0xC0) == 0x80;
         }
 
+        /* Screens are rebuilt on every move (Plutonium cannot remove single elements), and a TextBlock renders its text */
+        /* three times as it is made (text, font, color): on a list that was ~100 texts per move. The texts are kept and */
+        /* given again on the next build; a text shown twice in one build gets a block per place. */
+        struct CachedText {
+            pu::ui::elm::TextBlock::Ref block;
+            u64 used_in;
+        };
+
+        constexpr size_t MaxCachedTexts = 768;
+        constexpr size_t MaxCopiesPerText = 8;
+        constexpr size_t MaxFitted = 2048;
+
+        std::unordered_map<std::string, std::vector<CachedText>> g_texts;
+        std::unordered_map<std::string, std::string> g_fitted;
+        u64 g_build = 1;
+
+        pu::ui::elm::TextBlock::Ref TextBlockFor(const std::string &text, const std::string &font, pu::ui::Color color) {
+            std::string key = font;
+            key += '\x1f';
+            key.append(reinterpret_cast<const char *>(std::addressof(color)), sizeof(color));
+            key += '\x1f';
+            key += text;
+            auto &copies = g_texts[key];
+            for (auto &copy : copies) {
+                if (copy.used_in != g_build) {
+                    copy.used_in = g_build;
+                    return copy.block;
+                }
+            }
+            auto block = pu::ui::elm::TextBlock::New(0, 0, text);
+            block->SetFont(font);
+            block->SetColor(color);
+            if (copies.size() < MaxCopiesPerText) {
+                copies.push_back({ block, g_build });
+            }
+            return block;
+        }
+
+    }
+
+    void NewBuild() {
+        ++g_build;
+        if (g_texts.size() > MaxCachedTexts) {
+            /* The texts no recent build used go first; if that is not enough, all of them. */
+            for (auto it = g_texts.begin(); it != g_texts.end();) {
+                const bool recent = std::any_of(it->second.begin(), it->second.end(), [](const CachedText &copy) { return copy.used_in + 4 >= g_build; });
+                it = recent ? std::next(it) : g_texts.erase(it);
+            }
+            if (g_texts.size() > MaxCachedTexts) {
+                g_texts.clear();
+            }
+        }
+        if (g_fitted.size() > MaxFitted) {
+            g_fitted.clear();
+        }
     }
 
     std::string Fit(const std::string &text, u32 size, double max_width) {
         const std::string font = Font(size);
         const s32 limit = S(max_width);
-        if (max_width <= 0 || pu::ui::render::GetTextWidth(font, text) <= limit) {
+        if (max_width <= 0) {
+            return text;
+        }
+        std::string key = std::to_string(size) + '\x1f' + std::to_string(limit) + '\x1f' + text;
+        if (const auto found = g_fitted.find(key); found != g_fitted.end()) {
+            return found->second;
+        }
+        if (pu::ui::render::GetTextWidth(font, text) <= limit) {
+            g_fitted.emplace(std::move(key), text);
             return text;
         }
 
@@ -54,7 +119,9 @@ namespace ui {
         while (!fitted.empty() && fitted.back() == ' ') {
             fitted.pop_back();
         }
-        return fitted + "…";
+        fitted += "…";
+        g_fitted.emplace(std::move(key), fitted);
+        return fitted;
     }
 
     std::vector<std::string> WrapLines(const std::string &text, u32 size, double max_width, size_t max_lines) {
@@ -90,9 +157,8 @@ namespace ui {
 
     pu::ui::elm::TextBlock::Ref AddText(pu::ui::Layout &layout, double x, double y, const std::string &text, u32 size, pu::ui::Color color,
                                         Align align, double max_width) {
-        auto block = pu::ui::elm::TextBlock::New(0, S(y), Fit(text, size, max_width));
-        block->SetFont(Font(size));
-        block->SetColor(color);
+        auto block = TextBlockFor(Fit(text, size, max_width), Font(size), color);
+        block->SetY(S(y));
 
         const s32 width = block->GetWidth();
         switch (align) {
@@ -117,9 +183,7 @@ namespace ui {
     }
 
     pu::ui::elm::TextBlock::Ref AddButtonHint(pu::ui::Layout &layout, double cx, double cy, const std::string &label) {
-        auto text = pu::ui::elm::TextBlock::New(0, 0, label);
-        text->SetFont(Font(13));
-        text->SetColor(color::Ground);
+        auto text = TextBlockFor(label, Font(13), color::Ground);
         const double width = label.size() > 1 ? text->GetWidth() / Scale + 14 : 24;
         AddPaint(layout, [cx, cy, width]() { draw::ButtonGlyph(cx, cy, width); });
         text->SetX(S(cx) - text->GetWidth() / 2);

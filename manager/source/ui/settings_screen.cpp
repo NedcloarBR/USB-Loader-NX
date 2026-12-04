@@ -260,6 +260,7 @@ namespace ui {
 
     void SettingsScreen::Rebuild() {
         this->Clear();
+        NewBuild();
         this->taps.clear();
         UpdateMetrics();
         this->SetBackgroundColor(color::Ground);
