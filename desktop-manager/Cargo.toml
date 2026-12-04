@@ -1,0 +1,19 @@
+[workspace]
+members = ["crates/switch-content", "src-tauri"]
+resolver = "2"
+
+[workspace.package]
+version = "1.4.0"
+edition = "2024"
+license = "GPL-2.0-only"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# zstd (C), AES and SHA-256 are 10-50x slower unoptimized: `tauri dev` builds them, and the dump reading, optimized
+# too, so conversions run at their real speed while testing.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev.package.switch-content]
+opt-level = 3

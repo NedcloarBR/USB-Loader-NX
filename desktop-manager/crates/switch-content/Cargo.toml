@@ -1,0 +1,19 @@
+[package]
+name = "switch-content"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aes = "0.8"
+xts-mode = "0.5"
+ctr = "0.9"
+zstd = "0.13"
+flate2 = "1"
+rayon = "1"
+sha2 = "0.10"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true
