@@ -317,7 +317,9 @@ namespace ams::mitm::usbl {
 
         s32 count = 0;
         for (size_t i = 0; i < g_known.size() && count < max_count; ++i) {
-            if (g_known[i].content_type == static_cast<u8>(NcaContentType::Meta) && IsApplicationTitleId(g_known[i].program_id)) {
+            /* Once each: a game seen with two metas (two dumps of it, an old one and a new one) is still one game. */
+            if (g_known[i].content_type == static_cast<u8>(NcaContentType::Meta) && IsApplicationTitleId(g_known[i].program_id) &&
+                std::find(out, out + count, g_known[i].program_id) == out + count) {
                 out[count++] = g_known[i].program_id;
             }
         }
