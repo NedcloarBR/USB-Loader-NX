@@ -61,6 +61,11 @@ namespace usbl {
     Result FinishHomeRefresh();
     /* The game's own icon (no badge), while its drive is plugged in. */
     Result GetGameIcon(u64 application_id, std::vector<u8> *out);
+
+    /* 1.4: the pictures the Desktop Manager put on the game's drive (usbloadernx/arts/): a mask of 1 << ArtKind, 0 from an
+     * older module or with the drive unplugged; and one of them. */
+    u8 GetGameArtKinds(u64 application_id);
+    Result GetGameArt(u64 application_id, protocol::ArtKind kind, std::vector<u8> *out);
     /* "1.0.2", read from the game on the drive (the update's when there is one), while it is plugged in. */
     Result GetGameDisplayVersion(u64 application_id, std::string *out);
 

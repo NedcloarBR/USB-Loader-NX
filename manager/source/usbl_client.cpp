@@ -173,4 +173,24 @@ namespace usbl {
         return rc;
     }
 
+    u8 GetGameArtKinds(u64 application_id) {
+        if (GetModuleMinorVersion() < 4) {
+            return 0;
+        }
+        u8 kinds = 0;
+        return R_SUCCEEDED(serviceDispatchInOut(&g_service, ToCommand(protocol::CommandId::GetGameArtKinds), application_id, kinds)) ? kinds : 0;
+    }
+
+    Result GetGameArt(u64 application_id, protocol::ArtKind kind, std::vector<u8> *out) {
+        const protocol::GameArtInput input = { .application_id = application_id, .kind = kind, .padding = {} };
+        out->resize(protocol::MaxArtSize);
+        u32 size = 0;
+        const Result rc = serviceDispatchInOut(&g_service, ToCommand(protocol::CommandId::GetGameArt), input, size,
+            .buffer_attrs = { SfBufferAttr_HipcMapAlias | SfBufferAttr_Out },
+            .buffers = { { out->data(), out->size() } },
+        );
+        out->resize(R_SUCCEEDED(rc) ? std::min<size_t>(size, out->size()) : 0);
+        return rc;
+    }
+
 }

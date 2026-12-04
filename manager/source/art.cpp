@@ -26,12 +26,14 @@
 #include <unistd.h>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <curl/curl.h>
 #include <SDL2/SDL_image.h>
 #include <gametdb.hpp>
 #include <manager_settings.hpp>
 #include <sd_files.hpp>
 #include <usbl/version.hpp>
+#include <usbl_client.hpp>
 
 namespace art {
 
@@ -87,6 +89,32 @@ namespace art {
         /* The render thread drops its textures (the files are gone). */
         std::atomic<bool> g_textures_stale = false;
         std::atomic<u32> g_generation = 1;
+
+        /* What each game has in usbloadernx/arts/ on its drive (put there by the Desktop Manager): a mask of 1 << Kind,
+         * asked once per game and again when the games change (a drive plugged in or out). */
+        std::map<u64, u8> g_drive_kinds;
+
+        std::optional<u8> KnownDriveKinds(u64 application_id) {
+            std::scoped_lock lock(g_mutex);
+            const auto it = g_drive_kinds.find(application_id);
+            return it != g_drive_kinds.end() ? std::optional<u8>(it->second) : std::nullopt;
+        }
+
+        u8 AskDriveKinds(u64 application_id) {
+            const u8 kinds = usbl::GetGameArtKinds(application_id);
+            std::scoped_lock lock(g_mutex);
+            g_drive_kinds[application_id] = kinds;
+            return kinds;
+        }
+
+        bool IsOnDrive(u64 application_id, Kind kind) {
+            const auto known = KnownDriveKinds(application_id);
+            return ((known.has_value() ? *known : AskDriveKinds(application_id)) & (1u << static_cast<u32>(kind))) != 0;
+        }
+
+        /* Reads from a drive in one frame: a few hundred KB each, and a hard drive may be spinning up. */
+        constexpr s32 DriveReadsPerFrame = 1;
+        s32 g_drive_budget = DriveReadsPerFrame;
 
         Thread g_thread;
         bool g_thread_started = false;
@@ -289,7 +317,8 @@ namespace art {
             for (size_t k = 0; k < std::size(Kinds); ++k) {
                 for (size_t i = 0; i < games.size(); ++i) {
                     const std::string key = TitleId(games[i].application_id) + "." + Kinds[k].folder;
-                    if (matched[i] && !sd::Exists(ArtPath(games[i].application_id, static_cast<Kind>(k))) && !IsStillMissing(state, key)) {
+                    if (matched[i] && !sd::Exists(ArtPath(games[i].application_id, static_cast<Kind>(k))) && !IsStillMissing(state, key) &&
+                        !IsOnDrive(games[i].application_id, static_cast<Kind>(k))) {
                         jobs.push_back({ i, static_cast<Kind>(k) });
                     }
                 }
@@ -345,7 +374,7 @@ namespace art {
             std::vector<MissingArt> missing;
             u32 with_art = 0;
             for (size_t i = 0; i < games.size(); ++i) {
-                if (sd::Exists(ArtPath(games[i].application_id, Kind::Cover))) {
+                if (sd::Exists(ArtPath(games[i].application_id, Kind::Cover)) || IsOnDrive(games[i].application_id, Kind::Cover)) {
                     ++with_art;
                     continue;
                 }
@@ -454,8 +483,8 @@ namespace art {
         /* Textures are cached by kind; a spine is cached apart from its Spread. */
         constexpr Kind SpineKind = Kind::Count;
 
-        SDL_Texture *LoadSpine(const std::string &path) {
-            SDL_Surface *spread = IMG_Load(path.c_str());
+        /* Both take the decoded picture and free it. */
+        SDL_Texture *LoadSpine(SDL_Surface *spread) {
             if (spread == nullptr) {
                 return nullptr;
             }
@@ -502,6 +531,9 @@ namespace art {
             const auto same = [](const std::vector<Game> &a, const std::vector<Game> &b) {
                 return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const Game &x, const Game &y) { return x.application_id == y.application_id; });
             };
+            /* Whatever changed (even a drive unplugged and plugged back with the same games), drives are asked again. */
+            g_drive_kinds.clear();
+            ++g_generation;
             if (same(g_games, games)) {
                 return;
             }
@@ -540,7 +572,7 @@ namespace art {
 
     namespace {
 
-        SDL_Texture *CachedTextureFor(u64 application_id, Kind kind, SDL_Texture *(*load)(const std::string &path), Kind file_kind) {
+        SDL_Texture *CachedTextureFor(u64 application_id, Kind kind, SDL_Texture *(*load)(SDL_Surface *picture), Kind file_kind) {
             if (g_textures_stale.exchange(false)) {
                 g_textures.clear();
             }
@@ -556,10 +588,28 @@ namespace art {
                 }
             }
             pu::sdl2::TextureHandle::Ref handle;
+            /* The SD card's copy (downloaded here); else the drive's (the Desktop Manager's), a read or two per frame. */
+            SDL_Surface *picture = nullptr;
             if (const std::string path = ArtPath(application_id, file_kind); sd::Exists(path)) {
-                if (SDL_Texture *texture = load(path); texture != nullptr) {
-                    handle = pu::sdl2::TextureHandle::New(texture);
+                picture = IMG_Load(path.c_str());
+            } else {
+                const auto known = KnownDriveKinds(application_id);
+                if (!known.has_value() || (*known & (1u << static_cast<u32>(file_kind))) != 0) {
+                    /* Nothing cached for it: looked again next frame, when there is room. */
+                    if (g_drive_budget <= 0) {
+                        return nullptr;
+                    }
+                    --g_drive_budget;
+                    if (IsOnDrive(application_id, file_kind)) {
+                        std::vector<u8> data;
+                        if (R_SUCCEEDED(usbl::GetGameArt(application_id, static_cast<usbl::protocol::ArtKind>(file_kind), &data)) && !data.empty()) {
+                            picture = IMG_Load_RW(SDL_RWFromConstMem(data.data(), static_cast<int>(data.size())), 1);
+                        }
+                    }
                 }
+            }
+            if (SDL_Texture *texture = load(picture); texture != nullptr) {
+                handle = pu::sdl2::TextureHandle::New(texture);
             }
             g_textures.push_front({ application_id, kind, handle, generation });
             while (g_textures.size() > MaxTextures) {
@@ -568,10 +618,14 @@ namespace art {
             return handle != nullptr ? handle->Get() : nullptr;
         }
 
-        SDL_Texture *LoadWhole(const std::string &path) {
-            return pu::ui::render::LoadImageFromFile(path);
+        SDL_Texture *LoadWhole(SDL_Surface *picture) {
+            return picture != nullptr ? pu::ui::render::ConvertToTexture(picture) : nullptr;
         }
 
+    }
+
+    void StartFrame() {
+        g_drive_budget = DriveReadsPerFrame;
     }
 
     SDL_Texture *GetTexture(u64 application_id, Kind kind) {

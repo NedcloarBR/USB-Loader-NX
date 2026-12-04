@@ -43,6 +43,9 @@ namespace art {
         std::vector<std::string> names;
     };
 
+    /* Once per frame: art on a drive is read a little at a time, so the screen keeps moving. */
+    void StartFrame();
+
     bool IsEnabled();
     bool SetEnabled(bool enabled);
 
