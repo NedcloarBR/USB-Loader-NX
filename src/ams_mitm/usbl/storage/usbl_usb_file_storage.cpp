@@ -227,7 +227,13 @@ namespace ams::mitm::usbl {
         const os::Tick locked = os::GetSystemTick();
         R_UNLESS(this->IsHandleValid(), usbl::ResultDriveDetached());
 
-        R_TRY(ReadFileAt(std::addressof(m_file), m_offset + offset, buffer, size));
+        /* FatFs keeps a read error on the file for good: a drive that failed once while waking would fail every read
+         * after it. The error goes, and the read is tried once more (the device layer has waited for the drive). */
+        if (const Result result = ReadFileAt(std::addressof(m_file), m_offset + offset, buffer, size); R_FAILED(result)) {
+            R_UNLESS(this->IsHandleValid(), usbl::ResultDriveDetached());
+            m_file.err = 0;
+            R_TRY(ReadFileAt(std::addressof(m_file), m_offset + offset, buffer, size));
+        }
         perf::Record(perf::Layer::File, size, (os::GetSystemTick() - start).ToTimeSpan(), (locked - start).ToTimeSpan());
         R_SUCCEED();
     }

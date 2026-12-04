@@ -45,6 +45,12 @@ namespace ams::mitm::usbl::usb {
         constexpr size_t EndpointDescriptorCount = 15;
 
         constexpr u8 ScsiTestUnitReady  = 0x00;
+        constexpr u8 ScsiStartStopUnit  = 0x1B;
+        constexpr u8 SenseKeyNotReady       = 0x02;
+        constexpr u8 SenseKeyUnitAttention  = 0x06;
+        /* NOT READY, "initializing command required": the drive waits for START STOP UNIT before it spins up. */
+        constexpr u8 AscNotReady            = 0x04;
+        constexpr u8 AscqStartRequired      = 0x02;
         constexpr u8 ScsiRequestSense   = 0x03;
         constexpr u8 ScsiInquiry        = 0x12;
         constexpr u8 ScsiReadCapacity10 = 0x25;
@@ -276,8 +282,22 @@ namespace ams::mitm::usbl::usb {
         const Result result = this->ExecuteOnce(cmd, data, std::addressof(transferred));
 
         if (usbl::ResultCommandFailed::Includes(result)) {
-            R_DISCARD(this->RequestSense());
-            R_THROW(result);
+            Sense sense = {};
+            if (R_FAILED(this->RequestSense(std::addressof(sense)))) {
+                R_THROW(result);
+            }
+            /* A drive in standby (hard drives with their own supply spin down after a while): wait for it and try again.
+             * TEST UNIT READY itself does not: it is what does the waiting. */
+            const bool waking = sense.key == SenseKeyNotReady || sense.key == SenseKeyUnitAttention;
+            if (!waking || cmd.cdb[0] == ScsiTestUnitReady || cmd.cdb[0] == ScsiStartStopUnit) {
+                R_THROW(result);
+            }
+            R_TRY(this->WaitAfterNotReady(sense));
+            R_TRY(this->ExecuteOnce(cmd, data, std::addressof(transferred)));
+            if (out_transferred != nullptr) {
+                *out_transferred = transferred;
+            }
+            R_SUCCEED();
         }
 
         /* Recovery talks to the drive too; one that stopped answering has already been reset. */
@@ -359,14 +379,31 @@ namespace ams::mitm::usbl::usb {
         }
     }
 
-    Result MassStorageDevice::RequestSense() {
+    Result MassStorageDevice::RequestSense(Sense *out) {
         u8 data[RequestSenseDataSize] = {};
 
         Command cmd = { .cdb = { ScsiRequestSense }, .cdb_length = 6, .direction = Direction::In, .data_length = RequestSenseDataSize };
         cmd.cdb[4] = RequestSenseDataSize;
 
         u32 transferred = 0;
-        R_RETURN(this->ExecuteOnce(cmd, data, std::addressof(transferred)));
+        R_TRY(this->ExecuteOnce(cmd, data, std::addressof(transferred)));
+        if (out != nullptr) {
+            *out = { .key = static_cast<u8>(data[2] & 0x0F), .asc = transferred > 12 ? data[12] : u8{0}, .ascq = transferred > 13 ? data[13] : u8{0} };
+        }
+        R_SUCCEED();
+    }
+
+    Result MassStorageDevice::WaitAfterNotReady(const Sense &sense) {
+        const os::Tick start = os::GetSystemTick();
+        if (sense.key == SenseKeyNotReady && sense.asc == AscNotReady && sense.ascq == AscqStartRequired) {
+            Command start_unit = { .cdb = { ScsiStartStopUnit }, .cdb_length = 6, .direction = Direction::Out, .data_length = 0 };
+            start_unit.cdb[4] = 0x01;
+            R_DISCARD(this->Execute(start_unit, nullptr));
+        }
+        const Result result = this->WaitUntilReady();
+        usbl::Log("usb: interface %d was not ready (sense %02x/%02x/%02x), %s after %" PRId64 " ms", this->GetInterfaceId(), sense.key, sense.asc, sense.ascq,
+                  R_SUCCEEDED(result) ? "ready" : "still not ready", (os::GetSystemTick() - start).ToTimeSpan().GetMilliSeconds());
+        R_RETURN(result);
     }
 
     Result MassStorageDevice::ResetRecovery() {

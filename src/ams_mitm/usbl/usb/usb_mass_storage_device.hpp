@@ -82,9 +82,17 @@ namespace ams::mitm::usbl::usb {
             Result ReadCapacity();
 
             Result Execute(const Command &cmd, void *data, u32 *out_transferred = nullptr);
+            /* What the drive said about its last failed command (SCSI fixed sense: key, ASC, ASCQ). */
+            struct Sense {
+                u8 key;
+                u8 asc;
+                u8 ascq;
+            };
+            /* A drive that spun down (standby) answers NOT READY or UNIT ATTENTION: started if it asks, then waited for. */
+            Result WaitAfterNotReady(const Sense &sense);
             Result ExecuteOnce(const Command &cmd, void *data, u32 *out_transferred);
             Result ReceiveStatus(u32 tag);
-            Result RequestSense();
+            Result RequestSense(Sense *out = nullptr);
 
             Result ResetRecovery();
             Result ClearHalt(const ::UsbHsClientEpSession &ep);
