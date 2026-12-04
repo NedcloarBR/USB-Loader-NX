@@ -416,6 +416,12 @@ namespace ams::mitm::usbl::content {
             const s32 meta_count = CollectMetaContents(metas.Get(), metas.Count(), IsAddOnContentTitleId);
 
             for (s32 i = 0; i < meta_count && *record_count < max_records; ++i) {
+                /* A game's add-on contents (and their updates) have ids in the game's own range: the others are not read */
+                /* from the drive at all (one read per add-on content per game made a drive with many games slow). */
+                if ((metas[i].program_id.value & ~TitleIdKindMask) != application_id.value) {
+                    continue;
+                }
+
                 ncm::AutoBuffer meta;
                 if (const Result result = ReadPackagedContentMeta(std::addressof(meta), metas[i].program_id); R_FAILED(result)) {
                     Log("register %016" PRIx64 ": add-on content meta unreadable 2%03d-%04d", metas[i].program_id.value, result.GetModule(), result.GetDescription());
