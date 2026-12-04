@@ -85,6 +85,33 @@ namespace ams::mitm::usbl {
 
     }
 
+    namespace {
+
+        constinit os::SdkMutex g_read_lock;
+        constinit ncm::ContentId g_read_content_id = {};
+        std::shared_ptr<fs::IStorage> g_read_storage;
+
+    }
+
+    Result ReadServedContent(ncm::ContentId content_id, s64 offset, void *dst, size_t size) {
+        std::scoped_lock lk(g_read_lock);
+
+        if (g_read_storage == nullptr || g_read_content_id != content_id) {
+            g_read_storage.reset();
+            R_TRY(OpenServedContentStorage(std::addressof(g_read_storage), content_id));
+            g_read_content_id = content_id;
+        }
+
+        /* The drive may have been replugged since the file was opened: reopen once. */
+        const Result result = g_read_storage->Read(offset, dst, size);
+        if (usbl::ResultDriveDetached::Includes(result)) {
+            g_read_storage.reset();
+            R_TRY(OpenServedContentStorage(std::addressof(g_read_storage), content_id));
+            R_RETURN(g_read_storage->Read(offset, dst, size));
+        }
+        R_RETURN(result);
+    }
+
     bool FindServedProgramContent(ServedContent *out, ncm::ProgramId program_id, fssystem::NcaHeader::ContentType content_type) {
         KnownContent known;
         if (!FindKnownProgramContent(std::addressof(known), program_id, static_cast<u8>(content_type), GetServedLayer(program_id))) {

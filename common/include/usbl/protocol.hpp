@@ -34,11 +34,9 @@ namespace usbl::protocol {
     constexpr std::uint16_t VersionMinor = 3;
 
     enum class CommandId : std::uint32_t {
+        /* 1-5, 7 and 8 are retired: 4, 5 and 8 served the ncm hook, replaced in 1.4 by an ncm mitm inside the module. */
         IsServedProgram      = 0,  /* loader */
-        GetContentInfoForNcm = 4,  /* ncm */
-        ReadNcaContent       = 5,  /* ncm */
         OpenCodeFileSystem   = 6,  /* loader */
-        ForgetContentForNcm  = 8,  /* ncm */
         ReloadConfig         = 9,
         GetConfigValue       = 10,
         SetConfigValue       = 11,

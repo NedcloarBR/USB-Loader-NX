@@ -14,13 +14,15 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <stratosphere.hpp>
+#include <switch.h>
 
-namespace ams::ncm {
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-    /* Answers ncm::FindExternalContent by asking USB Loader NX, once its "usbl" service exists. */
-    bool FindUsblContent(ExternalContentInfo *out, ContentId content_id, ExternalContentQuery query);
-    Result ReadUsblContent(void *dst, size_t size, ContentId content_id, s64 offset);
-    bool ForgetUsblContent(ContentId content_id);
+/* IContentManager 4, forwarded to the real ncm: the content storage object of `storage_id`. */
+Result usblNcmOpenContentStorageFwd(Service *s, NcmContentStorage *out, u8 storage_id);
 
+#ifdef __cplusplus
 }
+#endif

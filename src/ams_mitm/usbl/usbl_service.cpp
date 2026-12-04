@@ -46,43 +46,6 @@ namespace ams::mitm::usbl {
     }
 
 
-
-    ServedContentInfo Service::FindContent(ncm::ContentId content_id) {
-        /* Known contents answer even when their drive is unplugged, so ns never sees them as missing. */
-        KnownContent known;
-        if (!FindKnownContent(std::addressof(known), content_id)) {
-            return {};
-        }
-
-        return {
-            .size           = known.size,
-            .program_id     = known.program_id.value,
-            .is_served      = true,
-            .key_generation = known.key_generation,
-            .reserved       = {},
-            .rights_id      = known.rights_id,
-        };
-    }
-
-
-    Result Service::GetContentInfoForNcm(sf::Out<ServedContentInfo> out, ContentQuery request) {
-        const auto info = this->FindContent(request.content_id);
-
-        out.SetValue(info);
-        R_SUCCEED();
-    }
-
-
-    Result Service::ForgetContentForNcm(sf::Out<bool> out, ncm::ContentId content_id) {
-        const bool was_known = ForgetKnownContent(content_id);
-        if (was_known) {
-            Log("ncm: %s deleted, forgotten", ncm::GetContentIdString(content_id).data);
-        }
-        out.SetValue(was_known);
-        R_SUCCEED();
-    }
-
-
     Result Service::ReloadConfig() {
         LoadConfig();
         char language[sizeof(::usbl::protocol::Language::locale)];
@@ -193,32 +156,6 @@ namespace ams::mitm::usbl {
         R_SUCCEED();
     }
 
-    Result Service::ReadCachedContent(ncm::ContentId content_id, s64 offset, void *dst, size_t size) {
-        std::scoped_lock lk(m_read_cache_lock);
-
-        if (m_read_cache_storage == nullptr || m_read_cache_content_id != content_id) {
-            m_read_cache_storage.reset();
-            R_TRY(OpenServedContentStorage(std::addressof(m_read_cache_storage), content_id));
-            m_read_cache_content_id = content_id;
-        }
-
-        /* The drive may have been replugged since the file was opened: reopen once. */
-        const Result result = m_read_cache_storage->Read(offset, dst, size);
-        if (usbl::ResultDriveDetached::Includes(result)) {
-            m_read_cache_storage.reset();
-            R_TRY(OpenServedContentStorage(std::addressof(m_read_cache_storage), content_id));
-            R_RETURN(m_read_cache_storage->Read(offset, dst, size));
-        }
-        R_RETURN(result);
-    }
-
-    Result Service::ReadNcaContent(const sf::OutBuffer &out, ContentReadRequest request) {
-        const Result result = this->ReadCachedContent(request.content_id, request.offset, out.GetPointer(), out.GetSize());
-        if (R_FAILED(result)) {
-            Log("ncm: read of %s at 0x%" PRIx64 " (0x%zx bytes) failed: 2%03d-%04d", ncm::GetContentIdString(request.content_id).data, request.offset, out.GetSize(), result.GetModule(), result.GetDescription());
-        }
-        R_RETURN(result);
-    }
 
     Result Service::OpenCodeFileSystem(sf::Out<sf::SharedPointer<fssrv::sf::IFileSystem>> out, const sf::OutBuffer &out_verification_data, ncm::ProgramId program_id) {
         constexpr s32 CodeSectionIndex = 0;

@@ -40,6 +40,9 @@ namespace ams::mitm::usbl {
 
     /* content_type is an fssystem::NcaHeader::ContentType. Returns the raw (still encrypted) NCA bytes. */
     Result OpenServedContentStorage(std::shared_ptr<ams::fs::IStorage> *out, ncm::ContentId content_id);
+    /* Raw bytes of a served content, for ncm's ReadContentIdFile: ns verifies a whole NCA in 16 KB requests, so the last
+     * content's file stays open between them (reopening it each time made it crawl). */
+    Result ReadServedContent(ncm::ContentId content_id, s64 offset, void *dst, size_t size);
     /* The update's content when one is served, the base game's otherwise. */
     Result OpenServedProgramContentStorage(std::shared_ptr<ams::fs::IStorage> *out, ncm::ProgramId program_id, fssystem::NcaHeader::ContentType content_type);
     Result OpenServedBaseProgramContentStorage(std::shared_ptr<ams::fs::IStorage> *out, ncm::ProgramId program_id, fssystem::NcaHeader::ContentType content_type);

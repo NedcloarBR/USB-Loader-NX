@@ -32,6 +32,7 @@
 #include "usbl_usb_volume_manager.hpp"
 #include "content/usbl_hidden_games.hpp"
 #include "content/usbl_known_contents.hpp"
+#include "ncm/usbl_ncm_mitm_service.hpp"
 
 namespace ams::mitm::usbl {
 
@@ -57,7 +58,7 @@ namespace ams::mitm::usbl {
 
         constinit sf::UnmanagedServiceObject<impl::IService, Service> g_service_object;
 
-        /* A long ExeFS read by loader must never stall the quick queries ncm makes on behalf of ns. */
+        /* A long ExeFS read by loader must never stall the Manager's queries. */
         constexpr size_t ExtraServerThreadCount = 3;
         constexpr size_t ServerThreadStackSize  = 32_KB;
         alignas(os::ThreadStackAlignment) constinit u8 g_server_thread_stacks[ExtraServerThreadCount][ServerThreadStackSize];
@@ -77,10 +78,15 @@ namespace ams::mitm::usbl {
     }
 
     void MitmModule::ThreadFunction(void *) {
+        /* Before anything waits: ns must not reach ncm ahead of the mitm. */
+        DeclareNcmMitm();
+
         /* Wait until the SD card is mounted. */
         mitm::WaitInitialized();
 
         if (!IsEnabled()) {
+            /* Declared above, so it must be served: it passes everything through. */
+            StartNcmMitm(false);
             return;
         }
 
@@ -110,6 +116,9 @@ namespace ams::mitm::usbl {
         InitializeNotifications();
         LoadKnownContents();
         LoadHiddenGames();
+        /* ns asks about the known contents as soon as it starts: they are loaded by now, the drives are not needed. */
+        StartNcmMitm(true);
+        Log("ncm mitm ready");
 
         StartPowerStateMonitor();
         StartUsbVolumeManager();

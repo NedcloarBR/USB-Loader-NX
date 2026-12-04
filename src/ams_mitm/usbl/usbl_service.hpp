@@ -19,46 +19,11 @@
 #include "usbl_usb_volume_manager.hpp"
 #include "content/usbl_registration.hpp"
 
-namespace ams::mitm::usbl {
-
-    /* Wire format shared with the ncm client. */
-    struct ServedContentInfo {
-        s64 size;
-        u64 program_id;
-        bool is_served;
-        u8 key_generation;
-        u8 reserved[6];
-        fs::RightsId rights_id;
-    };
-    static_assert(sizeof(ServedContentInfo) == 0x28);
-    static_assert(util::is_pod<ServedContentInfo>::value);
-
-    /* ncm's request: query is the ncm::ExternalContentQuery asking; every query gets the same answer. */
-    struct ContentQuery {
-        ncm::ContentId content_id;
-        u32 query;
-        u32 reserved;
-    };
-    static_assert(sizeof(ContentQuery) == 0x18);
-    static_assert(util::is_pod<ContentQuery>::value);
-
-    struct ContentReadRequest {
-        ncm::ContentId content_id;
-        s64 offset;
-    };
-    static_assert(sizeof(ContentReadRequest) == 0x18);
-    static_assert(util::is_pod<ContentReadRequest>::value);
-
-
-}
-
-/* "usbl": used by loader and ncm; fs_mitm calls usbl_content_api.hpp directly. Command ids 1-3 and 7 are retired. */
+/* "usbl": used by loader and the Manager; fs_mitm and the ncm mitm call usbl_content_api.hpp directly. Command ids 1-5, 7
+ * and 8 are retired (4, 5 and 8 served the ncm hook that the ncm mitm replaced in 1.4). */
 #define AMS_USBL_I_SERVICE_INTERFACE_INFO(C, H)                                                                                                                                                                  \
     AMS_SF_METHOD_INFO(C, H, 0, Result, IsServedProgram,         (sf::Out<bool> out, ncm::ProgramId program_id),                                                           (out, program_id))                         \
-    AMS_SF_METHOD_INFO(C, H, 4, Result, GetContentInfoForNcm,    (sf::Out<ams::mitm::usbl::ServedContentInfo> out, ams::mitm::usbl::ContentQuery request),                (out, request))                            \
-    AMS_SF_METHOD_INFO(C, H, 5, Result, ReadNcaContent,          (const sf::OutBuffer &out, ams::mitm::usbl::ContentReadRequest request),                                   (out, request))                            \
     AMS_SF_METHOD_INFO(C, H, 6, Result, OpenCodeFileSystem,      (sf::Out<sf::SharedPointer<fssrv::sf::IFileSystem>> out, const sf::OutBuffer &out_verification_data, ncm::ProgramId program_id), (out, out_verification_data, program_id)) \
-    AMS_SF_METHOD_INFO(C, H, 8, Result, ForgetContentForNcm,     (sf::Out<bool> out, ncm::ContentId content_id),                                                            (out, content_id))  \
     AMS_SF_METHOD_INFO(C, H, 9, Result, ReloadConfig,            (),                                                                                                        ())                 \
     AMS_SF_METHOD_INFO(C, H, 10, Result, GetConfigValue,         (sf::Out<ams::mitm::usbl::ConfigValue> out, u8 key),                                                       (out, key))       \
     AMS_SF_METHOD_INFO(C, H, 11, Result, SetConfigValue,         (const ::usbl::protocol::SetConfigValueInput &input),                                                      (input))          \
@@ -82,10 +47,7 @@ namespace ams::mitm::usbl {
     class Service {
         public:
             Result IsServedProgram(sf::Out<bool> out, ncm::ProgramId program_id);
-            Result GetContentInfoForNcm(sf::Out<ServedContentInfo> out, ContentQuery request);
-            Result ReadNcaContent(const sf::OutBuffer &out, ContentReadRequest request);
             Result OpenCodeFileSystem(sf::Out<sf::SharedPointer<fssrv::sf::IFileSystem>> out, const sf::OutBuffer &out_verification_data, ncm::ProgramId program_id);
-            Result ForgetContentForNcm(sf::Out<bool> out, ncm::ContentId content_id);
             /* For the Manager: config.ini was rewritten, and the effective value of each option with where it comes from. */
             Result ReloadConfig();
             Result GetConfigValue(sf::Out<ConfigValue> out, u8 key);
@@ -105,14 +67,9 @@ namespace ams::mitm::usbl {
             Result SetLanguage(const ::usbl::protocol::SetLanguageInput &input);
             /* 1.2: the dumps and folders the indexing left out, and why. */
             Result ListLeftOutFiles(sf::Out<s32> out_count, const sf::OutArray<::usbl::protocol::LeftOutFile> &out);
-        private:
-            ServedContentInfo FindContent(ncm::ContentId content_id);
-            Result ReadCachedContent(ncm::ContentId content_id, s64 offset, void *dst, size_t size);
-        private:
-            /* ns verification reads a whole NCA through ncm in 16 KB requests; reopening the file each time made it crawl. */
-            os::SdkMutex m_read_cache_lock;
-            ncm::ContentId m_read_cache_content_id = {};
-            std::shared_ptr<fs::IStorage> m_read_cache_storage;
+            /* 1.4: the art the Desktop Manager put on the game's drive. */
+            Result GetGameArtKinds(sf::Out<u8> out, ncm::ApplicationId application_id);
+            Result GetGameArt(sf::Out<u32> out_size, const sf::OutBuffer &out, const ::usbl::protocol::GameArtInput &input);
     };
     static_assert(impl::IsIService<Service>);
 
