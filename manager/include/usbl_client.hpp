@@ -26,6 +26,8 @@ namespace usbl {
     using protocol::ConfigValue;
     using protocol::DriveState;
     using protocol::DriveStatus;
+    using protocol::PartitionStyle;
+    using protocol::GameProblem;
     using protocol::GameSource;
     using protocol::GameStatus;
     using protocol::VersionInfo;

@@ -334,6 +334,12 @@ namespace ui {
     }
 
     void MainApplication::Launch(const library::Game &game) {
+        /* Its file cannot be read: say how to fix it instead of failing to launch. */
+        if (game.status.problem == usbl::GameProblem::SolidCompression) {
+            sound::Play(sound::Effect::Error);
+            this->library_screen->ShowMessage(game.name, strings::Get(strings::Id::SolidGameHelp), true);
+            return;
+        }
         if (library::IsUpdateMissing(game.status.application_id)) {
             sound::Play(sound::Effect::Error);
             this->library_screen->ShowMessage(game.name, strings::Get(strings::Id::UpdateRequired), true);

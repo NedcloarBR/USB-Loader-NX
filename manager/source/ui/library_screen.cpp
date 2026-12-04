@@ -136,6 +136,10 @@ namespace ui {
         constexpr double PlaceholderCover = 240;
 
         /* The dump's format as its extension (XCI, XCZ, NSP, NSZ), or "Installed". */
+        bool IsSolid(const usbl::GameStatus &status) {
+            return status.problem == usbl::GameProblem::SolidCompression;
+        }
+
         std::string FormatName(const usbl::GameStatus &status) {
             if (status.source == usbl::GameSource::Installed) {
                 return strings::Get(Id::SourceInstalled);
@@ -147,6 +151,10 @@ namespace ui {
                 if (extension == "XCI" || extension == "XCZ" || extension == "NSP" || extension == "NSZ") {
                     return extension;
                 }
+            }
+            /* Never indexed: what it is is not known (only that it is compressed, when its file is solid). */
+            if (status.source_unknown) {
+                return IsSolid(status) ? strings::Get(Id::SolidFormat) : "—";
             }
             return status.source == usbl::GameSource::Xci ? "XCI" : "NSP";
         }
@@ -172,7 +180,9 @@ namespace ui {
                 alert += alert.empty() ? text : ", " + text;
             };
             /* Parts on another drive come first: moving them is what fixes a missing update too. */
-            if (!status.is_connected) {
+            if (IsSolid(status)) {
+                add(strings::Get(detailed ? Id::SolidGameHelp : Id::SolidGame), true);
+            } else if (!status.is_connected) {
                 add(strings::Get(Id::Disconnected), false);
             } else if (status.has_parts_elsewhere) {
                 add(strings::Get(detailed ? Id::PartsElsewhereHelp : Id::PartsElsewhere), true);
@@ -787,7 +797,7 @@ namespace ui {
             const pu::ui::Color text = game.status.is_connected ? color::Text : color::Muted;
             const double text_y = y + (RowH - 4 - 22) / 2;
             AddText(*this, name_x, text_y, game.name, 17, text, Align::Left, name_w);
-            AddText(*this, drive_x, text_y + 2, game.status.is_connected ? DriveName(this->drives, game.status) : strings::Get(Id::Disconnected), 15, color::Muted, Align::Left, 200);
+            AddText(*this, drive_x, text_y + 2, game.status.is_connected || IsSolid(game.status) ? DriveName(this->drives, game.status) : strings::Get(Id::Disconnected), 15, color::Muted, Align::Left, 200);
             AddText(*this, version_x, text_y + 2, game.display_version.empty() ? "—" : game.display_version, 15, color::Muted, Align::Left, 100);
             AddText(*this, size_x, text_y + 2, strings::Size(game.status.size), 15, color::Muted, Align::Left, 100);
             AddText(*this, played_x, text_y + 2, PlayTime(game.play), 15, color::Muted, Align::Left, 170);
@@ -1061,7 +1071,7 @@ namespace ui {
         }
 
         if (drive.visible) {
-            AddText(*this, cmp::TextX(drive), drive.y, status.is_connected ? strings::Format(Id::OnDrive, { { "DRIVE", DriveName(this->drives, status) } }) : strings::Get(Id::Disconnected), drive.font_size, color::Muted, drive.align, drive.w);
+            AddText(*this, cmp::TextX(drive), drive.y, status.is_connected || IsSolid(status) ? strings::Format(Id::OnDrive, { { "DRIVE", DriveName(this->drives, status) } }) : strings::Get(Id::Disconnected), drive.font_size, color::Muted, drive.align, drive.w);
         }
         if (name.visible) {
             AddText(*this, cmp::TextX(name), name.y, game.name, name.font_size, color::Text, name.align, name.w);
@@ -1163,13 +1173,14 @@ namespace ui {
             this->hits.push_back({ x, y, GridCover, GridRowH, index });
             const bool is_selected = index == this->selected;
             const auto &game = this->games[index];
-            const bool unplugged = !game.status.is_connected;
+            const bool solid = IsSolid(game.status);
+            const bool unplugged = !game.status.is_connected && !solid;
             AddPaint(*this, [this, index, x, y, is_selected, unplugged]() {
                 const double lift = is_selected ? Float(2) * this->focus_glide.Progress() : 0.0;
                 this->PaintCover(index, x, y + lift, GridCover, 1.0);
             });
-            if (unplugged || game.update_missing || game.status.has_parts_elsewhere) {
-                const std::string label = strings::Get(unplugged ? Id::Disconnected : (game.status.has_parts_elsewhere ? Id::PartsElsewhereBadge : Id::UpdateMissingBadge));
+            if (solid || unplugged || game.update_missing || game.status.has_parts_elsewhere) {
+                const std::string label = strings::Get(solid ? Id::SolidGame : unplugged ? Id::Disconnected : (game.status.has_parts_elsewhere ? Id::PartsElsewhereBadge : Id::UpdateMissingBadge));
                 const double w = std::min(GridCover - 24, TextWidth(label, 13) + 20);
                 AddPaint(*this, [x, y, w]() { draw::RoundRect(x + 12, y + 12, w, 26, 13, { 0x0A, 0x0D, 0x13, 0xB4 }); });
                 AddText(*this, x + 22, y + 16, label, 13, unplugged ? color::Text : color::Alert, Align::Left, w - 20);
@@ -1459,7 +1470,8 @@ namespace ui {
         });
         if (cover_place.visible) {
             this->Slide(AddText(*this, CoverX + 36, CoverY + CoverSize + 18, FormatName(status), 15, color::TextSoft, Align::Left, CoverSize - 36));
-            const std::string where = status.is_connected ? strings::Format(Id::OnDrive, { { "DRIVE", DriveName(this->drives, status) } }) : strings::Get(Id::PlugInDrive);
+            const std::string where = IsSolid(status) ? strings::Get(Id::SolidGameHint)
+                                    : status.is_connected ? strings::Format(Id::OnDrive, { { "DRIVE", DriveName(this->drives, status) } }) : strings::Get(Id::PlugInDrive);
             this->Slide(AddText(*this, CoverX + 36, CoverY + CoverSize + 40, where, 15, status.is_connected ? color::Muted : color::Pending, Align::Left, CoverSize - 36));
         }
 
