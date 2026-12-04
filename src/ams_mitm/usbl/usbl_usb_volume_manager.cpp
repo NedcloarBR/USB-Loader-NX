@@ -81,7 +81,7 @@ namespace ams::mitm::usbl {
         constinit os::SdkMutex g_status_lock;
 
         /* Dumps and folders the indexing left out, and why, for the Manager. Written by this thread under g_status_lock. */
-        constexpr s32 MaxLeftOutFiles = 64;
+        constexpr s32 MaxLeftOutFiles = static_cast<s32>(::usbl::protocol::MaxLeftOutFiles);
         constinit LeftOutFile g_left_out[MaxLeftOutFiles] = {};
         constinit s32 g_left_out_count = 0;
 
@@ -667,6 +667,25 @@ namespace ams::mitm::usbl {
             }
         }
         return count;
+    }
+
+    void NoteInstalledCopy(s32 drive, const char *path, ::usbl::protocol::LeftOutReason reason) {
+        char prefix[VolumePathLength + sizeof(GamesFolderPath) + 1];
+        const size_t prefix_length = util::SNPrintf(prefix, sizeof(prefix), "%d:%s/", drive, GamesFolderPath);
+        if (std::strncmp(path, prefix, prefix_length) == 0) {
+            path += prefix_length;
+        }
+
+        std::scoped_lock lk(g_status_lock);
+        const bool listed = std::any_of(g_left_out, g_left_out + g_left_out_count, [&](const LeftOutFile &file) {
+            return file.drive == drive && file.reason == reason && std::strncmp(file.path, path, sizeof(file.path)) == 0;
+        });
+        if (listed || g_left_out_count >= MaxLeftOutFiles) {
+            return;
+        }
+        LeftOutFile &file = g_left_out[g_left_out_count++];
+        file = { .drive = drive, .reason = reason, .reserved = {}, .path = {} };
+        util::Strlcpy(file.path, path, sizeof(file.path));
     }
 
     s32 GetLeftOutFiles(LeftOutFile *out, s32 max_count) {

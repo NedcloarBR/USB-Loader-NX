@@ -32,6 +32,8 @@ namespace ams::mitm::usbl {
 
     /* What the indexing of the drives plugged in left out, and why. */
     s32 GetLeftOutFiles(LeftOutFile *out, s32 max_count);
+    /* A game on a drive that is also installed (SD card or console): listed with the files left out, once. */
+    void NoteInstalledCopy(s32 drive, const char *path, ::usbl::protocol::LeftOutReason reason);
 
     /* Capacity and free space measured at mount. Requires the volume lock. */
     bool GetDriveSpace(s32 drive, u64 *out_free, u64 *out_total);

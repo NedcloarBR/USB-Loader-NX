@@ -24,6 +24,7 @@
 #include "usbl_es_shim.h"
 #include "usbl_ns_shim.h"
 #include "../storage/usbl_volume.hpp"
+#include "../usbl_usb_volume_manager.hpp"
 #include "usbl_hidden_games.hpp"
 #include "../usbl_config.hpp"
 #include "../usbl_log.hpp"
@@ -693,6 +694,13 @@ namespace ams::mitm::usbl::content {
 
             {
                 std::scoped_lock lk(GetVolumeLock());
+                /* Listed in the Manager's diagnostics, so the player sees why the game is not played from the drive. */
+                IndexedContent program;
+                const char *path = nullptr;
+                if (R_SUCCEEDED(FindIndexedContent(std::addressof(program), std::addressof(path), applications[i], NcaContentType::Program, ContentLayer::Base))) {
+                    NoteInstalledCopy(program.drive, path, std::strcmp(location, "console") == 0 ? ::usbl::protocol::LeftOutReason::InstalledOnConsole
+                                                                                                 : ::usbl::protocol::LeftOutReason::InstalledOnSdCard);
+                }
                 RemoveIndexedProgram(applications[i]);
             }
             ForgetKnownProgram(applications[i]);

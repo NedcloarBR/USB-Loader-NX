@@ -211,7 +211,13 @@ namespace usbl::protocol {
         IndexFull        = 3,
         /* An NSZ or XCZ compressed in solid mode, which cannot be read without decompressing it all. */
         SolidCompression = 4,
+        /* 1.4: the game is installed on the SD card or on the console, and that copy is played: the drive's is ignored. */
+        InstalledOnSdCard  = 5,
+        InstalledOnConsole = 6,
     };
+
+    /* What ListLeftOutFiles keeps across all drives (64 before 1.4): every one is shown in the Manager's diagnostics. */
+    constexpr std::size_t MaxLeftOutFiles = 128;
 
     struct LeftOutFile {
         std::int32_t drive;
