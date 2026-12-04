@@ -27,7 +27,9 @@ namespace ams::mitm::usbl::nca {
         /* The NCZ layout (as the nsz tool writes it): the NCA header, then the sections, then the block table. */
         constexpr char SectionMagic[8] = { 'N', 'C', 'Z', 'S', 'E', 'C', 'T', 'N' };
         constexpr char BlockMagic[8]   = { 'N', 'C', 'Z', 'B', 'L', 'O', 'C', 'K' };
-        constexpr u64 MaxSectionCount  = 0x40;
+        /* nsz lists each piece of an update's patched (BKTR) section as a section of its own: thousands in a big update */
+        /* (Silksong's has 7172), 56 bytes each on the heap. */
+        constexpr u64 MaxSectionCount  = 0x10000;
 
         struct RawSection {
             u64 offset;
@@ -147,6 +149,7 @@ namespace ams::mitm::usbl::nca {
         R_UNLESS(section_header.count > 0 && section_header.count <= MaxSectionCount, usbl::ResultInvalidNczHeader());
 
         m_section_count = static_cast<s32>(section_header.count);
+        R_UNLESS(HasHeapRoomFor(m_section_count * sizeof(Section)), fs::ResultAllocationMemoryFailedNew());
         m_sections.reset(new (std::nothrow) Section[m_section_count]);
         R_UNLESS(m_sections != nullptr, fs::ResultAllocationMemoryFailedNew());
         s64 position = HeaderSize + sizeof(section_header);
@@ -157,6 +160,10 @@ namespace ams::mitm::usbl::nca {
             m_sections[i] = { .offset = static_cast<s64>(raw.offset), .size = static_cast<s64>(raw.size), .crypto_type = raw.crypto_type, .key = {}, .counter = {} };
             std::memcpy(m_sections[i].key, raw.key, sizeof(raw.key));
             std::memcpy(m_sections[i].counter, raw.counter, sizeof(raw.counter));
+        }
+        m_sections_sorted = true;
+        for (s32 i = 1; i < m_section_count && m_sections_sorted; ++i) {
+            m_sections_sorted = m_sections[i - 1].offset + m_sections[i - 1].size <= m_sections[i].offset;
         }
 
         BlockHeader block_header;
@@ -228,7 +235,13 @@ namespace ams::mitm::usbl::nca {
     void NczStorage::EncryptBlock(u8 *data, u32 block) const {
         const s64 start = HeaderSize + static_cast<s64>(block) * m_block_size;
         const s64 end   = start + this->GetBlockLength(block);
-        for (s32 i = 0; i < m_section_count; ++i) {
+        /* nsz writes the sections in order: the first one that can reach the block is found by halves, not one by one. */
+        s32 first = 0;
+        if (m_sections_sorted) {
+            const Section *found = std::upper_bound(m_sections.get(), m_sections.get() + m_section_count, start, [](s64 value, const Section &section) { return value < section.offset; });
+            first = std::max<s32>(0, static_cast<s32>(found - m_sections.get()) - 1);
+        }
+        for (s32 i = first; i < m_section_count; ++i) {
             const Section &section = m_sections[i];
             if (section.crypto_type != CryptoTypeCtr && section.crypto_type != CryptoTypeBktr) {
                 continue;
@@ -236,6 +249,9 @@ namespace ams::mitm::usbl::nca {
             const s64 from = std::max(start, section.offset);
             const s64 to   = std::min(end, section.offset + section.size);
             if (from >= to) {
+                if (m_sections_sorted && section.offset >= end) {
+                    break;
+                }
                 continue;
             }
 

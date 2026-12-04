@@ -39,6 +39,8 @@ namespace ams::mitm::usbl::nca {
             std::unique_ptr<u8[]> m_header;
             std::unique_ptr<Section[]> m_sections;
             s32 m_section_count;
+            /* In order and apart, so a block's sections are found by halves. */
+            bool m_sections_sorted = false;
             std::unique_ptr<u32[]> m_block_sizes;
             /* Where every 256th block starts in the NCZ; the ones in between add up the sizes from there. */
             std::unique_ptr<s64[]> m_checkpoints;
