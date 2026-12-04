@@ -37,6 +37,8 @@ namespace ui {
             /* What the drives and games looked like at the last refresh, and when to look again. */
             std::string library_snapshot;
             size_t library_drive_count = 0;
+            /* Every game of the last load, compared with at the next one so unchanged games are not read again. */
+            std::vector<library::Game> loaded_games;
             u64 next_poll_tick = 0;
             /* Browsing the library: sort order (kept in manager.ini) and the search typed with ZL. */
             library::SortMode sort_mode = library::SortMode::Name;

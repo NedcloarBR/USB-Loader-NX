@@ -146,7 +146,11 @@ namespace ui {
         this->library_screen->Enter();
         this->ShowSystemNotice();
 
-        this->AddRenderCallback([this]() { this->PollLibrary(); });
+        this->AddRenderCallback([this]() {
+            library::StartIconFrame();
+            art::StartFrame();
+            this->PollLibrary();
+        });
         this->SetOnInput([this](const u64 pressed, const u64, const u64 keys_held, const pu::ui::TouchPoint touch) {
             const u64 keys_down = g_direction_repeat.Apply(pressed, keys_held);
             if (this->screen == Screen::Library) {
@@ -175,7 +179,7 @@ namespace ui {
                 case system_check::State::VersionMismatch:  message = strings::Get(strings::Id::SystemVersionMismatchTitle);  break;
                 case system_check::State::Ready:            message = strings::Get(strings::Id::ServiceUnavailable);          break;
             }
-        } else if (const Result rc = library::LoadGames(&games); R_FAILED(rc)) {
+        } else if (const Result rc = library::LoadGames(this->loaded_games, &games); R_FAILED(rc)) {
             message = strings::Format(strings::Id::ActionFailed, { { "CODE", FormatResult(rc) } });
         } else {
             usbl::ListDrives(&drives);
@@ -184,6 +188,11 @@ namespace ui {
                 art_games.push_back({ game.status.application_id, game.name, game.names });
             }
             art::SetGames(std::move(art_games));
+            /* What the next reload compares with: unchanged games keep their names and icons. */
+            this->loaded_games = games;
+            if (library::HidesRemovedGames()) {
+                std::erase_if(games, [](const library::Game &game) { return !game.status.is_connected && game.status.problem == usbl::GameProblem::None; });
+            }
             library::SortGames(&games, this->sort_mode);
             this->library_screen->SetAllGames(games);
             library::FilterBy(&games, this->filter, this->filter_drive);

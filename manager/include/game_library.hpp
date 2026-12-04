@@ -16,6 +16,7 @@
 #pragma once
 #include <gametdb.hpp>
 #include <pu/Plutonium>
+#include <memory>
 #include <string>
 #include <vector>
 #include <usbl_client.hpp>
@@ -31,6 +32,13 @@ namespace library {
         u64 last_played;
     };
 
+    /* A game's icon, shared by every copy of its Game (the whole library, a filtered list): loaded once, the first
+     * time it is drawn, so a long library opens without decoding every icon first. */
+    struct Icon {
+        pu::sdl2::TextureHandle::Ref texture;
+        bool tried = false;
+    };
+
     struct Game {
         usbl::GameStatus status;
         std::string name;
@@ -38,8 +46,8 @@ namespace library {
         std::vector<std::string> names;
         /* As the game shows it ("1.0.2"); empty when ns has no control data. */
         std::string display_version;
-        /* Null when ns has no control data (e.g. the game is hidden and was never shown since boot). */
-        pu::sdl2::TextureHandle::Ref icon;
+        /* See IconOf. */
+        std::shared_ptr<Icon> icon = std::make_shared<Icon>();
         PlayStats play = {};
         bool is_favorite = false;
         /* The console asks for a newer version than the drive has: the game was played with an update that is gone
@@ -50,7 +58,22 @@ namespace library {
         bool in_gametdb = false;
     };
 
-    Result LoadGames(std::vector<Game> *out);
+    /* The games the module lists. A game whose status did not change since `previous` keeps what was read for it
+     * (names, icon, GameTDB); only new and changed games are read again, so coming back from Settings costs little. */
+    Result LoadGames(const std::vector<Game> &previous, std::vector<Game> *out);
+
+    /* The game's icon, loading it now when this frame still has room for one (see StartIconFrame); null while it is not
+     * loaded yet, or when the game has none (the drive's icon, the SD card's cache and ns all failed). */
+    SDL_Texture *IconOf(const Game &game);
+    /* Whether IconOf will not return anything new for this game: it was loaded, or tried and failed. */
+    bool IsIconSettled(const Game &game);
+    /* Once per frame: lets IconOf load a few more icons in it. */
+    void StartIconFrame();
+
+    /* The Manager's half of "hide games while their drive is unplugged" (manager.ini hide_removed_games); HOME's half is
+     * the module's config.ini option. */
+    bool HidesRemovedGames();
+    bool SetHidesRemovedGames(bool hide);
 
     /* `update_missing` asked again right now (before a launch: the list can be a moment behind the module). */
     bool IsUpdateMissing(u64 application_id);

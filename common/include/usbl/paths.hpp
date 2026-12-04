@@ -36,6 +36,8 @@ namespace usbl::paths {
     constexpr char ThemesDir[]     = "/usbloadernx/themes";
     constexpr char LogsDir[]       = "/usbloadernx/logs";
     constexpr char LogFile[]       = "/usbloadernx/logs/usbloadernx.log";
+    /* The Manager's own timings (how long the library took to load), rewritten each time it opens. */
+    constexpr char ManagerLogFile[] = "/usbloadernx/logs/manager.log";
     /* Virtual for homebrew, only while a drive is plugged in: one folder per USB drive (by volume serial), read only. Nothing on the SD card. */
     constexpr char HomebrewUsbDir[] = "/usbloadernx/usb";
     /* Reserved for playing from the SD card; not read yet. */

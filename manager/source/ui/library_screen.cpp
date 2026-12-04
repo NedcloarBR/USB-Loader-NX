@@ -424,15 +424,8 @@ namespace ui {
         if (const auto views = this->AvailableViews(); std::find(views.begin(), views.end(), this->view) == views.end()) {
             this->view = views.front();
         }
-        this->name_textures.clear();
-        for (const auto &game : this->games) {
-            pu::sdl2::TextureHandle::Ref texture;
-            if (game.icon == nullptr) {
-                const std::string name = Fit(game.name, PlaceholderFontSize, PlaceholderCover * 0.84);
-                texture = pu::sdl2::TextureHandle::New(pu::ui::render::RenderText(Font(PlaceholderFontSize), name, color::Text));
-            }
-            this->name_textures.push_back(texture);
-        }
+        /* Made when a cover without an icon is first drawn (icons load as they are drawn). */
+        this->name_textures.assign(this->games.size(), {});
         this->Rebuild();
     }
 
@@ -564,11 +557,17 @@ namespace ui {
             return;
         }
         const auto faded = [alpha](pu::ui::Color c) { return color::WithAlpha(c, static_cast<u8>(c.a * alpha / 255)); };
-        if (game.icon != nullptr) {
-            draw::Image(game.icon->Get(), x, y, size, size, alpha);
+        if (SDL_Texture *icon = library::IconOf(game); icon != nullptr) {
+            draw::Image(icon, x, y, size, size, alpha);
         } else {
             draw::RoundRect(x, y, size, size, radius, faded(color::Raised));
-            if (const auto &name = this->name_textures[index]; name != nullptr) {
+            /* The name stands in for an icon the game does not have; nothing yet while its icon may still load. */
+            auto &name = this->name_textures[index];
+            if (name == nullptr && library::IsIconSettled(game)) {
+                const std::string text = Fit(game.name, PlaceholderFontSize, PlaceholderCover * 0.84);
+                name = pu::sdl2::TextureHandle::New(pu::ui::render::RenderText(Font(PlaceholderFontSize), text, color::Text));
+            }
+            if (name != nullptr) {
                 s32 width = 0, height = 0;
                 SDL_QueryTexture(name->Get(), nullptr, nullptr, &width, &height);
                 const double k = size / PlaceholderCover / Scale;
@@ -660,7 +659,7 @@ namespace ui {
                 if (SDL_Texture *cover = art::GetTexture(game.status.application_id, art::Kind::Cover); cover != nullptr) {
                     return cover;
                 }
-                return game.icon != nullptr ? game.icon->Get() : nullptr;
+                return library::IconOf(game);
             };
             /* Farthest first, so nearer cases cover them; the selected one last. */
             std::vector<s32> order;
@@ -1014,10 +1013,10 @@ namespace ui {
                 const s32 index = Wrap(this->selected + offset, count);
                 this->PaintCover(index, pose.x, pose.y + lift, pose.size, fade);
                 /* Its reflection on the shelf, upside down and fading out. */
-                if (const auto &icon = this->games[index].icon; icon != nullptr) {
+                if (SDL_Texture *icon = library::IconOf(this->games[index]); icon != nullptr) {
                     const double bottom = pose.y + pose.size + 9, reflect = std::min(pose.size * 0.16, 34.0);
                     const u8 alpha = static_cast<u8>(0x48 * fade);
-                    draw::ImageQuad(icon->Get(), { { pose.x, bottom, alpha }, { pose.x + pose.size, bottom, alpha },
+                    draw::ImageQuad(icon, { { pose.x, bottom, alpha }, { pose.x + pose.size, bottom, alpha },
                                                    { pose.x + pose.size, bottom + reflect, 0 }, { pose.x, bottom + reflect, 0 } }, true, reflect / pose.size);
                 }
             }

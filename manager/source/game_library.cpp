@@ -144,27 +144,35 @@ namespace library {
             }
         }
 
-        /* The icon without the badge HOME shows: from the drive when it is plugged in, else from the cache. */
-        bool LoadPlainIcon(Game *game) {
-            const u64 application_id = game->status.application_id;
-            const std::string path = IconCachePath(application_id);
-            std::vector<u8> jpeg;
-            if (game->status.is_connected && R_SUCCEEDED(usbl::GetGameIcon(application_id, &jpeg)) && !jpeg.empty()) {
+        /* The icon without the badge HOME shows: the SD card's copy, which is quick; from the drive (and then cached)
+         * when there is none yet or the game changed (`fresh`: a new update may bring a new icon). */
+        pu::sdl2::TextureHandle::Ref LoadPlainIcon(const usbl::GameStatus &status, bool fresh) {
+            const std::string path = IconCachePath(status.application_id);
+            std::vector<u8> jpeg = fresh ? std::vector<u8>() : ReadFile(path);
+            if (jpeg.empty() && status.is_connected && R_SUCCEEDED(usbl::GetGameIcon(status.application_id, &jpeg)) && !jpeg.empty()) {
                 CacheIcon(path, jpeg);
-            } else {
+            }
+            if (jpeg.empty() && fresh) {
                 jpeg = ReadFile(path);
             }
-            if (jpeg.empty()) {
-                return false;
-            }
-            game->icon = LoadRoundedIcon(jpeg.data(), jpeg.size());
-            return game->icon != nullptr;
+            return jpeg.empty() ? nullptr : LoadRoundedIcon(jpeg.data(), jpeg.size());
         }
+
+        /* Icons IconOf may still load in this frame: a few, so the screen keeps moving while a long library fills in. */
+        constexpr s32 IconsPerFrame = 3;
+        s32 g_icon_budget = IconsPerFrame;
+
+        /* Games whose icon is read from the drive again the next time it is drawn (their content changed). */
+        std::vector<u64> g_fresh_icons;
 
         void LoadControlData(Game *game, bool with_icon) {
             auto data = std::make_unique<NsApplicationControlData>();
             u64 size = 0;
-            if (R_FAILED(nsGetApplicationControlData(NsApplicationControlSource_Storage, game->status.application_id, data.get(), sizeof(*data), &size)) || size < sizeof(data->nacp)) {
+            /* ns's cache first: Storage reads the Control NCA, from the drive for our games. */
+            const auto read = [&](NsApplicationControlSource source) {
+                return R_SUCCEEDED(nsGetApplicationControlData(source, game->status.application_id, data.get(), sizeof(*data), &size)) && size >= sizeof(data->nacp);
+            };
+            if (!read(NsApplicationControlSource_CacheOnly) && !read(NsApplicationControlSource_Storage)) {
                 return;
             }
 
@@ -191,7 +199,7 @@ namespace library {
 
             const size_t icon_size = size - sizeof(data->nacp);
             if (with_icon && icon_size > 0) {
-                game->icon = LoadRoundedIcon(data->icon, icon_size);
+                game->icon = std::make_shared<Icon>(Icon{ .texture = LoadRoundedIcon(data->icon, icon_size), .tried = true });
             }
         }
 
@@ -199,6 +207,32 @@ namespace library {
             char text[17];
             std::snprintf(text, sizeof(text), "%016" PRIX64, application_id);
             return text;
+        }
+
+        /* What a game shows that only changes with its content: kept across reloads while the content stays the same. */
+        bool SameContent(const usbl::GameStatus &a, const usbl::GameStatus &b) {
+            return a.version == b.version && a.update_version == b.update_version && a.has_update == b.has_update &&
+                   a.add_on_count == b.add_on_count && std::strncmp(a.file_name, b.file_name, sizeof(a.file_name)) == 0;
+        }
+
+        /* usbloadernx/logs/manager.log: how long each library load took, to compare before and after a change. */
+        void LogLoad(size_t games, size_t read, u64 elapsed_ns) {
+            sd::MakeDirectories(sd::Path(usbl::paths::LogsDir));
+            static bool started = false;
+            if (FILE *file = std::fopen(sd::Path(usbl::paths::ManagerLogFile).c_str(), started ? "a" : "w"); file != nullptr) {
+                std::fprintf(file, "library: %zu games, %zu read, %" PRIu64 " ms\n", games, read, elapsed_ns / 1000000);
+                std::fclose(file);
+                started = true;
+            }
+        }
+
+        /* The drive has an update the module has not registered yet (just plugged in, back from sleep): its version is
+         * not known until then, and saying "update missing" meanwhile would be wrong. */
+        bool IsBehindRequired(const usbl::GameStatus &status, u32 required) {
+            if (status.has_update && status.update_version == 0) {
+                return false;
+            }
+            return required > (status.has_update ? status.update_version : status.version);
         }
 
         bool IsAutoRegisterEnabled() {
@@ -222,7 +256,37 @@ namespace library {
         return data.empty() ? pu::sdl2::TextureHandle::Ref() : LoadRoundedIcon(data.data(), data.size());
     }
 
-    Result LoadGames(std::vector<Game> *out) {
+    SDL_Texture *IconOf(const Game &game) {
+        Icon &icon = *game.icon;
+        if (!icon.tried && g_icon_budget > 0) {
+            --g_icon_budget;
+            icon.tried = true;
+            const u64 application_id = game.status.application_id;
+            const auto fresh = std::find(g_fresh_icons.begin(), g_fresh_icons.end(), application_id);
+            icon.texture = LoadPlainIcon(game.status, fresh != g_fresh_icons.end());
+            if (fresh != g_fresh_icons.end()) {
+                g_fresh_icons.erase(fresh);
+            }
+            /* No icon on the drive or the SD card (the game was never plugged in with this Manager): ns's own. */
+            if (icon.texture == nullptr) {
+                Game copy = game;
+                LoadControlData(&copy, true);
+                icon.texture = copy.icon->texture;
+            }
+        }
+        return icon.texture != nullptr ? icon.texture->Get() : nullptr;
+    }
+
+    bool IsIconSettled(const Game &game) {
+        return game.icon->tried;
+    }
+
+    void StartIconFrame() {
+        g_icon_budget = IconsPerFrame;
+    }
+
+    Result LoadGames(const std::vector<Game> &previous, std::vector<Game> *out) {
+        const u64 start = armTicksToNs(armGetSystemTick());
         std::vector<usbl::GameStatus> statuses;
         if (const Result rc = usbl::ListGames(&statuses); R_FAILED(rc)) {
             return rc;
@@ -232,13 +296,33 @@ namespace library {
         const bool has_play_records = R_SUCCEEDED(pdmqryInitialize());
         const bool has_versions = R_SUCCEEDED(avmInitialize());
 
-        out->clear();
-        out->reserve(statuses.size());
+        std::vector<Game> games;
+        games.reserve(statuses.size());
+        size_t read = 0;
         for (const auto &status : statuses) {
-            Game game = { .status = status, .name = FormatApplicationId(status.application_id), .display_version = {}, .icon = {} };
-            LoadControlData(&game, !LoadPlainIcon(&game));
-            /* ns's copy can still be the old one right after the drive brings an update. */
-            if (std::string version; status.is_connected && R_SUCCEEDED(usbl::GetGameDisplayVersion(status.application_id, &version)) && !version.empty()) {
+            const auto before = std::find_if(previous.begin(), previous.end(), [&status](const Game &g) { return g.status.application_id == status.application_id; });
+            const bool same = before != previous.end() && SameContent(before->status, status);
+            Game game;
+            if (same) {
+                game = *before;
+                game.status = status;
+                /* No icon while its drive was away and nothing cached: try again now that it is back. */
+                if (status.is_connected && !before->status.is_connected && game.icon->tried && game.icon->texture == nullptr) {
+                    game.icon = std::make_shared<Icon>();
+                }
+            } else {
+                ++read;
+                game.status = status;
+                game.name = FormatApplicationId(status.application_id);
+                LoadControlData(&game, false);
+                game.in_gametdb = gametdb::Find(status.application_id, game.names, &game.gametdb);
+                if (before != previous.end()) {
+                    g_fresh_icons.push_back(status.application_id);
+                }
+            }
+            /* ns's copy can still be the old one right after the drive brings an update; asked again once the drive is back. */
+            if (std::string version; status.is_connected && (!same || !before->status.is_connected) &&
+                                     R_SUCCEEDED(usbl::GetGameDisplayVersion(status.application_id, &version)) && !version.empty()) {
                 game.display_version = std::move(version);
             }
             if (has_play_records) {
@@ -246,11 +330,11 @@ namespace library {
             }
             game.is_favorite = std::find(favorites.begin(), favorites.end(), status.application_id) != favorites.end();
             if (u32 required = 0; has_versions && R_SUCCEEDED(avmGetLaunchRequiredVersion(status.application_id, &required))) {
-                game.update_missing = required > (status.has_update ? status.update_version : status.version);
+                game.update_missing = IsBehindRequired(status, required);
             }
-            game.in_gametdb = gametdb::Find(status.application_id, game.names, &game.gametdb);
-            out->push_back(std::move(game));
+            games.push_back(std::move(game));
         }
+        *out = std::move(games);
 
         if (has_versions) {
             avmExit();
@@ -258,6 +342,7 @@ namespace library {
         if (has_play_records) {
             pdmqryExit();
         }
+        LogLoad(out->size(), read, armTicksToNs(armGetSystemTick()) - start);
         return 0;
     }
 
@@ -273,7 +358,7 @@ namespace library {
         u32 required = 0;
         const bool ok = R_SUCCEEDED(avmGetLaunchRequiredVersion(application_id, &required));
         avmExit();
-        return ok && required > (status->has_update ? status->update_version : status->version);
+        return ok && IsBehindRequired(*status, required);
     }
 
     bool SetFavorite(u64 application_id, bool favorite) {
