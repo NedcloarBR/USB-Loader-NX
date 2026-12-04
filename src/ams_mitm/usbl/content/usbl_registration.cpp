@@ -19,6 +19,7 @@
 #include "usbl_content_index.hpp"
 #include "usbl_content_meta.hpp"
 #include "usbl_known_contents.hpp"
+#include "usbl_game_indexer.hpp"
 #include "../usbl_growable_array.hpp"
 #include "usbl_es_shim.h"
 #include "usbl_ns_shim.h"
@@ -1180,12 +1181,19 @@ namespace ams::mitm::usbl::content {
             game = { .application_id = applications[i].value, .size = static_cast<u64>(GetKnownApplicationSize(applications[i])), .drive = -1, .fragments = 1 };
 
             KnownContent program;
-            if (FindKnownProgramContent(std::addressof(program), applications[i], static_cast<u8>(NcaContentType::Program), ContentLayer::Base)) {
+            const bool source_known = FindKnownProgramContent(std::addressof(program), applications[i], static_cast<u8>(NcaContentType::Program), ContentLayer::Base);
+            if (source_known) {
                 game.source = program.source;
             }
             game.is_hidden = IsHiddenGame({ applications[i].value });
 
             FillIndexedStatus(std::addressof(game), applications[i]);
+            game.source_unknown = !source_known && !game.is_connected;
+            /* Its drive is here but its dump cannot be read: not "plug the drive in". */
+            if (s32 drive; !game.is_connected && FindSolidGame(std::addressof(drive), applications[i])) {
+                game.problem = GameProblem::SolidCompression;
+                game.drive   = drive;
+            }
             if (has_db) {
                 FillRegisteredStatus(std::addressof(game), db);
             }

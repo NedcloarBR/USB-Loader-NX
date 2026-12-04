@@ -35,6 +35,11 @@ namespace ams::mitm::usbl::content {
     /* NSZ and XCZ dumps left out since the last call (an NCZ in solid mode), which resets it. */
     s32 TakeUnsupportedNczCount();
 
+    /* Games whose dump on a drive has an NCZ in solid mode (so it is not indexed), found from the NCZ's own header: the
+     * Manager tells them apart from games whose drive is unplugged. */
+    bool FindSolidGame(s32 *out_drive, ncm::ProgramId application_id);
+    void ForgetSolidGames(s32 drive);
+
     /* Opens each indexed NCA through the same path IPC clients use and re-validates its header. */
     void SelfTestContentIndex();
 

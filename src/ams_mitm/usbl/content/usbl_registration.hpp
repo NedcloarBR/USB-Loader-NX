@@ -58,6 +58,7 @@ namespace ams::mitm::usbl::content {
     Result SetGameHidden(ncm::ApplicationId application_id, bool hidden);
 
     using GameStatus = ::usbl::protocol::GameStatus;
+    using GameProblem = ::usbl::protocol::GameProblem;
 
     /* Every game known from USB, plugged in or not. Must be called without the volume lock. */
     s32 GetGameStatuses(GameStatus *out, s32 max_count);

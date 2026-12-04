@@ -112,6 +112,36 @@ namespace ams::mitm::usbl::content {
             return added;
         }
 
+        struct SolidGame {
+            ncm::ProgramId application_id;
+            s32 drive;
+        };
+        constexpr size_t MaxSolidGames = 64;
+        constinit os::SdkMutex g_solid_lock;
+        constinit SolidGame g_solid_games[MaxSolidGames] = {};
+        constinit size_t g_solid_game_count = 0;
+
+        /* The first 0x4000 bytes of an NCZ are the NCA's own header, uncompressed: enough to know whose content it is. */
+        void NoteSolidContent(s32 drive, const char *container_path, const Hfs0Entry &entry) {
+            constexpr s64 NcaHeaderAreaSize = 0x4000;
+            auto header = fs::AllocateShared<UsbFileStorage>();
+            if (header == nullptr || R_FAILED(header->Initialize(drive, container_path, entry.offset, std::min<s64>(entry.size, NcaHeaderAreaSize)))) {
+                return;
+            }
+            std::shared_ptr<fssystem::NcaReader> reader;
+            if (R_FAILED(nca::OpenReader(std::addressof(reader), std::move(header)))) {
+                return;
+            }
+            const ncm::ProgramId application_id = GetApplicationIdOfProgram({ reader->GetProgramId() });
+            std::scoped_lock lk(g_solid_lock);
+            const auto known = std::find_if(g_solid_games, g_solid_games + g_solid_game_count, [&](const SolidGame &g) { return g.application_id == application_id; });
+            if (known != g_solid_games + g_solid_game_count) {
+                known->drive = drive;
+            } else if (g_solid_game_count < MaxSolidGames) {
+                g_solid_games[g_solid_game_count++] = { application_id, drive };
+            }
+        }
+
         /* Dumps with an NCZ that cannot be read in place (solid mode), counted once each since TakeUnsupportedNczCount. */
         constinit s32 g_unsupported_ncz_dumps = 0;
         constinit s32 g_last_unsupported_container = -1;
@@ -143,7 +173,12 @@ namespace ams::mitm::usbl::content {
             if (is_compressed) {
                 auto ncz = fs::AllocateShared<nca::NczStorage>();
                 R_UNLESS(ncz != nullptr, fs::ResultAllocationMemoryFailedNew());
-                R_TRY(ncz->Initialize(std::move(storage)));
+                if (const Result result = ncz->Initialize(std::move(storage)); R_FAILED(result)) {
+                    if (usbl::ResultUnsupportedNcz::Includes(result)) {
+                        NoteSolidContent(drive, container_path, entry);
+                    }
+                    R_RETURN(result);
+                }
                 nca_size = ncz->GetNcaSize();
                 storage = std::move(ncz);
             }
@@ -447,6 +482,21 @@ namespace ams::mitm::usbl::content {
 
         *out_count = count;
         return true;
+    }
+
+    bool FindSolidGame(s32 *out_drive, ncm::ProgramId application_id) {
+        std::scoped_lock lk(g_solid_lock);
+        const auto it = std::find_if(g_solid_games, g_solid_games + g_solid_game_count, [&](const SolidGame &g) { return g.application_id == application_id; });
+        if (it == g_solid_games + g_solid_game_count) {
+            return false;
+        }
+        *out_drive = it->drive;
+        return true;
+    }
+
+    void ForgetSolidGames(s32 drive) {
+        std::scoped_lock lk(g_solid_lock);
+        g_solid_game_count = static_cast<size_t>(std::remove_if(g_solid_games, g_solid_games + g_solid_game_count, [drive](const SolidGame &g) { return g.drive == drive; }) - g_solid_games);
     }
 
     s32 TakeUnsupportedNczCount() {

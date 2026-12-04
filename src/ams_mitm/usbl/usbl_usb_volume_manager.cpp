@@ -294,6 +294,7 @@ namespace ams::mitm::usbl {
 
             GameFileCount count = {};
             ForgetLeftOut(drive);
+            content::ForgetSolidGames(drive);
             R_DISCARD(TakeIndexFullCount());
             R_DISCARD(content::TakeUnsupportedNczCount());
             IndexGameFolder(drive, folder, 0, std::addressof(count));
@@ -567,6 +568,7 @@ namespace ams::mitm::usbl {
             }
 
             ForgetLeftOut(drive);
+            content::ForgetSolidGames(drive);
 
             /* A drive the console unpowers for sleep comes right back; its games stay on HOME. */
             if (!by_sleep) {

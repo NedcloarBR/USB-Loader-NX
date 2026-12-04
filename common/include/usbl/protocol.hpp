@@ -132,6 +132,13 @@ namespace usbl::protocol {
     static_assert(sizeof(DriveStatus) == 0x58);
 
     /* Where a game's content comes from; also picks the icon badge. */
+    /* 1.4: why a game on a plugged-in drive cannot be played; its drive is then GameStatus::drive. */
+    enum class GameProblem : std::uint8_t {
+        None             = 0,
+        /* Its NSZ or XCZ is compressed in solid mode, which the console cannot read without decompressing it all. */
+        SolidCompression = 1,
+    };
+
     enum class GameSource : std::uint8_t {
         Xci       = 0,
         Nsp       = 1,
@@ -155,7 +162,10 @@ namespace usbl::protocol {
         bool is_hidden;
         /* An update or add-on content of the game is on another drive: only the game's own drive is used. */
         bool has_parts_elsewhere;
-        std::uint8_t reserved[2];
+        /* 1.4 (0 before): see GameProblem. */
+        GameProblem problem;
+        /* 1.4 (false before): the game's file was never indexed, so `source` says nothing. */
+        bool source_unknown;
         /* From 1.3, the path under usbloadernx/games/ ("RPG/Game.xci"); before, only the file name. */
         char file_name[0x100];
     };

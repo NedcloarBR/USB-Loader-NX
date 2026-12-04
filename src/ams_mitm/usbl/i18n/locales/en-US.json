@@ -13,7 +13,7 @@
 			"Volume": "• {{SIZE}} · {{FILESYSTEM}}",
 			"Homebrew": "• Homebrew: /usbloadernx/usb/{{SERIAL}}",
 			"LeftOut": "• {{COUNT}} item(s) not read, see Diagnostics in the Manager",
-			"SolidCompressed": "• {{COUNT}} NSZ/XCZ in solid mode, not read"
+			"SolidCompressed": "• {{COUNT}} NSZ/XCZ the console cannot open (fix them in the Desktop Manager)"
 		},
 		"Count": {
 			"GameOne": "1 game",
