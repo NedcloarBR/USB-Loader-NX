@@ -63,9 +63,30 @@ namespace ui {
             return { label, help, [] { return IsModuleOptionOn(Key); }, [](bool on) { return R_SUCCEEDED(usbl::SetConfigValue(Key, on)); }, is_available };
         }
 
+        /* 0 off, 1 HOME, 2 Manager, 3 both. */
+        s32 HideRemovedMode() {
+            return (IsModuleOptionOn(usbl::ConfigKey::HideWhenRemoved) ? 1 : 0) | (library::HidesRemovedGames() ? 2 : 0);
+        }
+
+        s32 NextHideRemovedMode() {
+            return (HideRemovedMode() + 1) % 4;
+        }
+
+        bool SetHideRemovedMode(s32 mode) {
+            const bool home = R_SUCCEEDED(usbl::SetConfigValue(usbl::ConfigKey::HideWhenRemoved, (mode & 1) != 0));
+            return library::SetHidesRemovedGames((mode & 2) != 0) && home;
+        }
+
+        Id HideRemovedModeName() {
+            constexpr Id Names[] = { Id::HideRemovedOff, Id::HideRemovedHome, Id::HideRemovedManager, Id::HideRemovedBoth };
+            return Names[HideRemovedMode()];
+        }
+
         constexpr SettingOption HomeOptions[] = {
             ModuleOption<usbl::ConfigKey::AutoRegister>(Id::SettingAutoRegister, Id::SettingAutoRegisterHelp),
-            ModuleOption<usbl::ConfigKey::HideWhenRemoved>(Id::SettingHideWhenRemoved, Id::SettingHideWhenRemovedHelp, [] { return IsModuleOptionOn(usbl::ConfigKey::AutoRegister); }),
+            /* Where: HOME (the module's option), the Manager (its own) or both; A goes to the next one. */
+            { Id::SettingHideWhenRemoved, Id::SettingHideWhenRemovedHelp, [] { return false; }, [](bool) { return SetHideRemovedMode(NextHideRemovedMode()); }, [] { return true; },
+              [] { return strings::Get(HideRemovedModeName()); } },
             ModuleOption<usbl::ConfigKey::Badge>(Id::SettingBadge, Id::SettingBadgeHelp),
             ModuleOption<usbl::ConfigKey::Notifications>(Id::SettingNotifications, Id::SettingNotificationsHelp),
             /* Protocol 1.1: a 1.0 module has no such option. */

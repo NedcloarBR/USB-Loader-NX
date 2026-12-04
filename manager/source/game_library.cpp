@@ -28,6 +28,7 @@
 #include <SDL2/SDL_image.h>
 #include <ui/theme.hpp>
 #include <sd_files.hpp>
+#include <manager_settings.hpp>
 
 namespace library {
 
@@ -344,6 +345,14 @@ namespace library {
         }
         LogLoad(out->size(), read, armTicksToNs(armGetSystemTick()) - start);
         return 0;
+    }
+
+    bool HidesRemovedGames() {
+        return settings::GetInt("hide_removed_games", 0) != 0;
+    }
+
+    bool SetHidesRemovedGames(bool hide) {
+        return settings::SetInt("hide_removed_games", hide ? 1 : 0);
     }
 
     bool IsUpdateMissing(u64 application_id) {
