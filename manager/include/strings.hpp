@@ -113,6 +113,7 @@ namespace strings {
         UpdateNone,
         UpdateInstalled,
         HintDrives,
+        HintShelves,
         HintSettings,
         HintExit,
         HintFavorite,

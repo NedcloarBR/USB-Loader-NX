@@ -341,16 +341,30 @@ namespace ui {
     void LibraryScreen::BuildShelves() {
         this->shelves.clear();
         const bool by_genre = theme::ShelvesByGenre();
+        /* A folder holding a single game is that game's own folder (the Desktop Manager sends each game to */
+        /* games/<name>/), not a shelf: the game goes on the shelf of the folder above it. */
+        std::vector<std::string> folders;
+        for (const auto &game : this->games) {
+            folders.push_back(FolderOf(game));
+        }
+        const auto shelf_folder = [&folders](size_t index) -> std::string {
+            const std::string &folder = folders[index];
+            if (folder.empty() || folder == "\x01" || std::count(folders.begin(), folders.end(), folder) > 1) {
+                return folder;
+            }
+            const size_t slash = folder.rfind('/');
+            return slash == std::string::npos ? std::string() : folder.substr(0, slash);
+        };
         /* Shelf keys: a folder ("" at the root, "\x01" for installs), or a genre's name ("\x02" for none). */
-        const auto key_of = [by_genre](const library::Game &game) -> std::string {
+        const auto key_of = [by_genre, &shelf_folder](const library::Game &game, size_t index) -> std::string {
             if (!by_genre) {
-                return FolderOf(game);
+                return shelf_folder(index);
             }
             return game.in_gametdb && !game.gametdb.genres.empty() ? strings::Genre(game.gametdb.genres.front()) : std::string("\x02");
         };
         std::vector<std::string> keys;
         for (s32 i = 0; i < static_cast<s32>(this->games.size()); ++i) {
-            const std::string key = key_of(this->games[i]);
+            const std::string key = key_of(this->games[i], i);
             auto found = std::find(keys.begin(), keys.end(), key);
             if (found == keys.end()) {
                 keys.push_back(key);
@@ -1318,6 +1332,10 @@ namespace ui {
             hints.push_back({ "R", strings::Get(ViewLabels[static_cast<size_t>(views[Wrap(at + 1, static_cast<s32>(views.size()))])]) });
         }
         hints.push_back({ "Y", strings::Get(Id::HintDrives) });
+        /* Shelves: Up and Down go to the shelf above or below, which nothing else on screen says. */
+        if (this->view == View::Shelves && this->shelves.size() > 1) {
+            hints.push_back({ "↑↓", strings::Get(Id::HintShelves) });
+        }
         if (!this->browse.query.empty()) {
             hints.push_back({ "B", strings::Get(Id::HintClearSearch) });
         }

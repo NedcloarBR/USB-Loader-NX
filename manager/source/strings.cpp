@@ -112,6 +112,7 @@ namespace strings {
             "Game.UpdateNone",
             "Game.UpdateInstalled",
             "Hints.Drives",
+            "Hints.Shelves",
             "Hints.Settings",
             "Hints.Exit",
             "Hints.Favorite",
