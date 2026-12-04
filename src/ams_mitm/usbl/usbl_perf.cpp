@@ -74,6 +74,11 @@ namespace ams::mitm::usbl::perf {
                 stats.sizes[0], stats.sizes[1], stats.sizes[2], stats.sizes[3], stats.sizes[4]);
         }
 
+        /* Failed reads a game got, logged whatever the debug setting (a game that closes with an FS error leaves no other
+         * trace here); only the first ones, so a game retrying in a loop does not fill the log. */
+        constexpr s32 MaxLoggedReadFailures = 16;
+        constinit std::atomic<s32> g_logged_read_failures = 0;
+
         class MeasuredStorage final : public ams::fs::IStorage, public ams::fs::impl::Newable {
             private:
                 std::shared_ptr<ams::fs::IStorage> m_base;
@@ -84,7 +89,13 @@ namespace ams::mitm::usbl::perf {
                     const os::Tick start = os::GetSystemTick();
                     const Result result = m_base->Read(offset, buffer, size);
                     if (R_SUCCEEDED(result)) {
-                        Record(Layer::Game, size, (os::GetSystemTick() - start).ToTimeSpan());
+                        if (g_enabled) {
+                            Record(Layer::Game, size, (os::GetSystemTick() - start).ToTimeSpan());
+                        }
+                    } else if (g_logged_read_failures.fetch_add(1) < MaxLoggedReadFailures) {
+                        s64 storage_size = -1;
+                        R_DISCARD(m_base->GetSize(std::addressof(storage_size)));
+                        Log("game read at 0x%" PRIx64 " (0x%zx bytes, storage 0x%" PRIx64 ") failed: 2%03d-%04d", offset, size, storage_size, result.GetModule(), result.GetDescription());
                     }
                     R_RETURN(result);
                 }
@@ -156,10 +167,9 @@ namespace ams::mitm::usbl::perf {
     }
 
     std::shared_ptr<ams::fs::IStorage> MeasureGameReads(std::shared_ptr<ams::fs::IStorage> &&storage) {
-        if (!g_enabled) {
-            return std::move(storage);
-        }
-        return std::make_shared<MeasuredStorage>(std::move(storage));
+        /* Always wrapped: a failed read is logged even without debug, only the statistics need it. */
+        auto measured = std::make_shared<MeasuredStorage>(std::move(storage));
+        return measured;
     }
 
     ScopedStep::~ScopedStep() {
